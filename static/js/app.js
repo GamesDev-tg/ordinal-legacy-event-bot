@@ -1410,6 +1410,15 @@ async function authenticateViaWidget(userObj) {
 }
 
 // Global browser window exports for inline HTML event handlers
+window.openLiveHubModal = function() {
+    const modal = document.getElementById('live-hub-modal');
+    if (modal) modal.style.display = 'flex';
+};
+window.closeLiveHubModal = function() {
+    const modal = document.getElementById('live-hub-modal');
+    if (modal) modal.style.display = 'none';
+};
+window.getCurrentUserId = getCurrentUserId;
 window.startGuestSession = startGuestSession;
 window.hideWebLoginModal = hideWebLoginModal;
 window.showWebLoginModal = showWebLoginModal;

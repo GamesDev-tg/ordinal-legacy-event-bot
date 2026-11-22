@@ -10,6 +10,7 @@ from app.routes.game_routes import router as game_router
 from app.routes.referral_routes import router as referral_router
 from app.routes.community_routes import router as community_router
 from app.routes.admin_routes import router as admin_router
+from app.routes.live_routes import router as live_router
 from app.bot import handle_bot_message, handle_bot_callback_query, handle_bot_chat_member
 
 app = FastAPI(
@@ -62,6 +63,7 @@ app.include_router(game_router)
 app.include_router(referral_router)
 app.include_router(community_router)
 app.include_router(admin_router)
+app.include_router(live_router)
 
 @app.post("/webhook")
 async def telegram_webhook(request: Request):

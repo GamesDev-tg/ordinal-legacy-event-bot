@@ -597,3 +597,96 @@ body.theme-christmas .akhand-diya-card {
     background: radial-gradient(circle at center, rgba(16, 185, 129, 0.14) 0%, rgba(22, 27, 34, 0.98) 100%);
     border: 1px solid rgba(52, 211, 153, 0.3);
 }
+
+/* --- Live Gameplay Arena & Spectator UI Styles --- */
+.live-pulse-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #EF4444;
+    box-shadow: 0 0 8px #EF4444;
+    animation: livePulseAnim 1.4s infinite ease-in-out;
+}
+
+@keyframes livePulseAnim {
+    0% { transform: scale(0.9); opacity: 0.7; }
+    50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 12px #EF4444; }
+    100% { transform: scale(0.9); opacity: 0.7; }
+}
+
+.live-match-chip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 0.78rem;
+    transition: all 0.2s ease;
+}
+
+.live-match-chip:hover {
+    background: rgba(51, 65, 85, 0.9);
+    border-color: #38BDF8;
+}
+
+.live-spec-badge {
+    background: rgba(15, 23, 42, 0.8);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.68rem;
+    color: #94A3B8;
+}
+
+.live-watch-btn {
+    background: #10B981;
+    color: #0F172A;
+    border: none;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 4px 8px;
+    cursor: pointer;
+}
+
+.cheer-emoji-btn {
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid #334155;
+    border-radius: 20px;
+    font-size: 1.15rem;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+}
+
+.cheer-emoji-btn:active {
+    transform: scale(1.25);
+}
+
+.live-cheers-container {
+    position: absolute;
+    bottom: 10px;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.floating-cheer-item {
+    position: absolute;
+    bottom: 20px;
+    font-size: 2.2rem;
+    animation: floatCheerAnim 2.4s ease-out forwards;
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.4));
+}
+
+@keyframes floatCheerAnim {
+    0% { transform: translateY(0) scale(0.6); opacity: 0; }
+    20% { transform: translateY(-40px) scale(1.2); opacity: 1; }
+    80% { transform: translateY(-160px) scale(1); opacity: 0.8; }
+    100% { transform: translateY(-220px) scale(0.8); opacity: 0; }
+}
