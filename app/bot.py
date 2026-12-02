@@ -208,6 +208,30 @@ def send_bot_log_sync(text: str):
 async def send_bot_log(text: str):
     send_bot_log_sync(text)
 
+async def send_telegram_photo(chat_id: int, photo_bytes: bytes, caption: str, reply_markup: dict = None) -> bool:
+    if is_mock_token():
+        await send_telegram_message(chat_id, caption, reply_markup)
+        return True
+    try:
+        import json as _json
+        url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/sendPhoto"
+        data = {
+            "chat_id": str(chat_id),
+            "caption": format_to_telegram_html(caption)[:1024],
+            "parse_mode": ParseMode.HTML.value,
+        }
+        if reply_markup:
+            data["reply_markup"] = _json.dumps(reply_markup)
+        files = {"photo": ("arena_card.png", photo_bytes, "image/png")}
+        client = get_async_http_client()
+        resp = await client.post(url, data=data, files=files)
+        if resp.status_code == 200 and resp.json().get("ok"):
+            return True
+    except Exception as e:
+        print(f"[SEND_PHOTO_FALLBACK]: {e}")
+    await send_telegram_message(chat_id, caption, reply_markup)
+    return True
+
 async def dispatch_backup_snapshot(reason: str = "Manual Admin Snapshot", target_chat_id: Optional[int] = None) -> bool:
     snap = generate_full_backup()
     json_bytes = json.dumps(snap, default=str, indent=2).encode("utf-8")
@@ -453,6 +477,7 @@ async def sync_telegram_bot_commands() -> bool:
             {"command": "start", "description": "Launch Ordinal Bet Arena & Vault"},
             {"command": "bet", "description": "Open 10 Betting Games (PvP 1.8x & Bot 1.9x)"},
             {"command": "wallet", "description": "View your Pearls & Tickets balance"},
+            {"command": "profile", "description": "View your visual Bet Arena profile card"},
             {"command": "deposit", "description": "Deposit Pearls/Tickets via @OrdinaL_Finance"},
             {"command": "withdraw", "description": "Check withdrawal status (Paused)"},
             {"command": "dice", "description": "1d6 High/Low (h/l) & Odd/Even Dice"},
@@ -1095,7 +1120,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/b", "/arena", "/wallet", "/balance", "/bal", "/w", "/deposit", "/dep", "/withdraw"
+            "/bet", "/b", "/arena", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1141,7 +1166,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/b", "/arena", "/wallet", "/balance", "/bal", "/w", "/deposit", "/dep", "/withdraw"
+                "/bet", "/b", "/arena", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -1393,6 +1418,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                     {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
                 ],
                 [
+                    {"text": "👤 My Profile Card", "callback_data": f"cmd_profile:{user_id}"},
                     {"text": "📖 How to Play & Rules", "callback_data": f"cmd_bet_help:{user_id}"}
                 ]
             ]
@@ -1462,13 +1488,20 @@ async def handle_bot_message(message: Dict[str, Any]):
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 won = res["payout"] > res["stake"]
-                await send_telegram_message(
-                    chat_id,
+                caption = (
                     f"{'🎉 <b>YOU WON!</b>' if won else '💥 <b>HOUSE WON</b>'} (<code>{g_id.upper()}</code>)\n"
                     f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
-                    f"• Result: <code>{res['outcome']}</code>\n"
                     f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
                 )
+                try:
+                    from app.banner_engine import generate_dice_result_banner, generate_game_result_banner
+                    if g_id == "dice":
+                        png = generate_dice_result_banner(first_name, res_t, res["stake"], res["payout"], won, res["outcome"])
+                    else:
+                        png = generate_game_result_banner(g_id, first_name, res_t, res["stake"], res["payout"], res["multiplier"], str(res["outcome"]))
+                    await send_telegram_photo(chat_id, png, caption)
+                except Exception:
+                    await send_telegram_message(chat_id, caption)
             except Exception as e:
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
             return
@@ -1505,6 +1538,23 @@ async def handle_bot_message(message: Dict[str, Any]):
         v_btn = {"text": "💰 Open Vault in Mini-App", "web_app": {"url": webapp_url}} if is_private else {"text": "💰 Open Vault in Mini-App", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=vault"}
         kb = {"inline_keyboard": [[v_btn]]}
         await send_telegram_message(chat_id, w_text, kb)
+        return
+
+    elif text == "/profile":
+        from app.betting_engine import get_user_wallet_summary
+        from app.banner_engine import generate_profile_banner
+        w = get_user_wallet_summary(user_id)
+        conn = get_db_connection()
+        played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
+        won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
+        conn.close()
+        png = generate_profile_banner(w, played, won_c)
+        cap = (
+            f"👤 <b>{html.escape(first_name)}'s Bet Arena Profile</b>\n"
+            f"🔮 Pearls: <code>{w['pearls_balance']}</code> | 🎟 Tickets: <code>{w['tickets_balance']}</code>\n"
+            f"🏆 Wins: <b>{won_c}/{played}</b>"
+        )
+        await send_telegram_photo(chat_id, png, cap)
         return
 
     elif text.startswith(("/deposit", "/dep")):
@@ -4195,8 +4245,18 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             await send_telegram_message(chat_id, f"⚠️ Deposit {dep_id}: {e}")
         return
 
-    elif action in ("cmd_wallet", "cmd_deposit_info", "cmd_bet_help"):
-        if action == "cmd_wallet":
+    elif action in ("cmd_wallet", "cmd_deposit_info", "cmd_bet_help", "cmd_profile"):
+        if action == "cmd_profile":
+            from app.betting_engine import get_user_wallet_summary
+            from app.banner_engine import generate_profile_banner
+            w = get_user_wallet_summary(user_id)
+            conn = get_db_connection()
+            played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
+            won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
+            conn.close()
+            png = generate_profile_banner(w, played, won_c)
+            await send_telegram_photo(chat_id, png, f"👤 <b>Profile Card</b> • 🔮 {w['pearls_balance']} | 🎟 {w['tickets_balance']}")
+        elif action == "cmd_wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)
             await send_telegram_message(chat_id, f"💰 <b>Vault</b>: {w['pearls_balance']} 🔮 Pearls | {w['tickets_balance']} 🎟 Tickets")
