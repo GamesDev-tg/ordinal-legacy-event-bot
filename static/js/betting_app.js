@@ -493,10 +493,16 @@ window.BetApp = {
             container.innerHTML = `
                 <div style="text-align:center; padding:10px 0;">
                     <div style="font-size:3.5rem; margin-bottom:8px;">🎲</div>
-                    <p style="font-size:0.82rem; color:#94A3B8; margin-bottom:14px;">Roll 1–100. Win <b>1.90x</b> (+90% profit) on correct range!</p>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                        <button class="btn-green" onclick="BetApp.playInstantBot('dice', {direction:'low'})">⬇️ UNDER 45</button>
-                        <button class="btn-primary" onclick="BetApp.playInstantBot('dice', {direction:'high'})">⬆️ OVER 56</button>
+                    <p style="font-size:0.8rem; color:#94A3B8; margin-bottom:12px;">
+                        6-Sided Die (1–6): Pick <b>High (H)</b> to beat Bot's roll, <b>Low (L)</b> for lower roll, or <b>Odd / Even</b> for <b>1.90x</b>!
+                    </p>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+                        <button class="btn-primary" onclick="BetApp.playInstantBot('dice', {choice:'h'})">⬆️ HIGH (H)</button>
+                        <button class="btn-green" onclick="BetApp.playInstantBot('dice', {choice:'l'})">⬇️ LOW (L)</button>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <button class="btn-secondary" style="border-color:#A855F7; color:#E9D5FF;" onclick="BetApp.playInstantBot('dice', {choice:'odd'})">🔢 ODD (1,3,5)</button>
+                        <button class="btn-secondary" style="border-color:#38BDF8; color:#BAE6FD;" onclick="BetApp.playInstantBot('dice', {choice:'even'})">✨ EVEN (2,4,6)</button>
                     </div>
                 </div><div id="bgm-result"></div>`;
         } else if (gameId === "wheel") {
@@ -560,7 +566,14 @@ window.BetApp = {
             const isWin = data.payout > data.stake;
             let detailLine = JSON.stringify(data.outcome);
             if (gameId === "coinflip") detailLine = `Landed: <b>${data.outcome.landed.toUpperCase()}</b> (Picked ${data.outcome.choice.toUpperCase()})`;
-            if (gameId === "dice") detailLine = `Rolled: <b>${data.outcome.roll}</b> (Target ${data.outcome.target})`;
+            if (gameId === "dice") {
+                const oc = data.outcome;
+                if (oc.choice === "high" || oc.choice === "low") {
+                    detailLine = `🎲 You Rolled: <b>${oc.player_roll}</b> vs Bot Rolled: <b>${oc.bot_roll}</b> (${oc.choice.toUpperCase()} Rule)`;
+                } else {
+                    detailLine = `🎲 Rolled: <b>${oc.roll}</b> (${(oc.parity || "").toUpperCase()}) • Picked ${(oc.choice || "").toUpperCase()}`;
+                }
+            }
             if (gameId === "wheel") detailLine = `Wheel Landed on <b>${data.multiplier}x</b>`;
             if (gameId === "crash") detailLine = `Rocket Crashed at <b>${data.outcome.crash_point}x</b> (Your Target: ${data.outcome.target}x)`;
             if (gameId === "rps") detailLine = `You: <b>${data.outcome.player_move.toUpperCase()}</b> vs Bot: <b>${data.outcome.bot_move.toUpperCase()}</b>`;
@@ -716,6 +729,13 @@ window.BetApp = {
         let extraChoiceHtml = "";
         if (gameId === "coinflip") {
             extraChoiceHtml = `<select id="pvp-choice-val" class="form-field"><option value="heads">Heads</option><option value="tails">Tails</option></select>`;
+        } else if (gameId === "dice") {
+            extraChoiceHtml = `<select id="pvp-choice-val" class="form-field">
+                <option value="high">⬆️ High Die Wins (H — Highest 1–6)</option>
+                <option value="low">⬇️ Low Die Wins (L — Lowest 1–6)</option>
+                <option value="odd">🔢 Odd Wins (You: Odd • Opp: Even)</option>
+                <option value="even">✨ Even Wins (You: Even • Opp: Odd)</option>
+            </select>`;
         } else if (gameId === "crash") {
             extraChoiceHtml = `<label style="font-size:0.75rem; color:#94A3B8;">Your Secret Auto-Cashout Target (e.g. 1.60):</label>
                 <input type="number" id="pvp-choice-val" class="form-field" value="1.50" step="0.1" min="1.1" max="10">`;
@@ -739,6 +759,7 @@ window.BetApp = {
         const choiceEl = document.getElementById("pvp-choice-val");
         if (choiceEl) {
             if (gameId === "coinflip") choicePayload = { choice: choiceEl.value };
+            if (gameId === "dice") choicePayload = { choice: choiceEl.value };
             if (gameId === "crash") choicePayload = { target: parseFloat(choiceEl.value || "1.5") };
             if (gameId === "rps") choicePayload = { move: choiceEl.value };
         }
@@ -909,9 +930,29 @@ window.BetApp = {
         } else if (m.game_type === "ludo" && st.ludo_snapshot) {
             html += this.renderLudoHtml(st.ludo_snapshot, false, m.status === "active");
         } else {
-            // Instant game outcome summary
-            html += `<div style="background:#0B1120; padding:12px; border-radius:8px; font-size:0.82rem; color:#CBD5E1; margin-bottom:10px;">
-                Match Result Summary: <code>${JSON.stringify(st)}</code>
+            // Instant game outcome summary formatted cleanly
+            let summaryHtml = JSON.stringify(st);
+            if (m.game_type === "dice") {
+                if (st.mode === "high" || st.mode === "low") {
+                    summaryHtml = `🎲 <b>${m.p1_name}</b> rolled <b>${st.p1_roll}</b> vs <b>${m.p2_name}</b> rolled <b>${st.p2_roll}</b> (${String(st.mode).toUpperCase()} Wins)`;
+                } else {
+                    summaryHtml = `🎲 Die Rolled: <b>${st.roll}</b> (${String(st.parity || "").toUpperCase()}) • ${m.p1_name}: ${st.p1_side} vs ${m.p2_name}: ${st.p2_side}`;
+                }
+            } else if (m.game_type === "coinflip") {
+                summaryHtml = `🪙 Landed: <b>${String(st.landed || "").toUpperCase()}</b> (${m.p1_name}: ${st.p1_side} vs ${m.p2_name}: ${st.p2_side})`;
+            } else if (m.game_type === "wheel") {
+                summaryHtml = `🎡 ${m.p1_name}: <b>${st.p1_spin}x</b> vs ${m.p2_name}: <b>${st.p2_spin}x</b>`;
+            } else if (m.game_type === "crash") {
+                summaryHtml = `🚀 Rocket Crashed at <b>${st.crash_point}x</b> (${m.p1_name}: ${st.p1_target}x vs ${m.p2_name}: ${st.p2_target}x)`;
+            } else if (m.game_type === "hilo") {
+                summaryHtml = `🃏 ${m.p1_name} drew <b>${st.p1_card}</b> vs ${m.p2_name} drew <b>${st.p2_card}</b>`;
+            } else if (m.game_type === "rps") {
+                summaryHtml = `✊ ${m.p1_name}: <b>${st.p1_move}</b> vs ${m.p2_name}: <b>${st.p2_move}</b>`;
+            } else if (m.game_type === "mines") {
+                summaryHtml = `💣 ${m.p1_name} tile #${st.p1_tile} (${st.p1_bombed ? 'BOOM' : 'SAFE'}) vs ${m.p2_name} tile #${st.p2_tile} (${st.p2_bombed ? 'BOOM' : 'SAFE'})`;
+            }
+            html += `<div style="background:#0B1120; padding:12px; border-radius:8px; font-size:0.84rem; color:#E2E8F0; text-align:center; margin-bottom:10px;">
+                ${summaryHtml}
             </div>`;
         }
 

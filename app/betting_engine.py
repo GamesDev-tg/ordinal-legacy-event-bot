@@ -28,15 +28,15 @@ BETTING_GAMES = {
     },
     "dice": {
         "id": "dice",
-        "name": "High-Low Dice",
+        "name": "High-Low & Odd-Even Dice",
         "icon": "🎲",
         "category": "instant",
-        "tagline": "Roll 1–100 • High Roll Duel or Over/Under",
+        "tagline": "1d6 Duel: Highest (H), Lowest (L), Odd, or Even wins 1.80x",
         "supports_pvp": True,
         "supports_bot": True,
         "pvp_multiplier": 1.80,
         "bot_multiplier": 1.90,
-        "bot_odds_info": "Over 56 or Under 45 • 1.90x Return",
+        "bot_odds_info": "Pick High (H), Low (L), Odd, or Even • 1.90x",
     },
     "mines": {
         "id": "mines",
@@ -591,11 +591,41 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 outcome_detail = {"choice": choice, "landed": landed, "won": win}
 
             elif game_type == "dice":
-                direction = str(payload.get("direction", "high")).lower() # high (>56) or low (<45)
-                roll = secrets.randbelow(100) + 1
-                win = (roll > 56) if direction == "high" else (roll < 45)
+                raw_choice = str(payload.get("choice") or payload.get("direction") or "high").strip().lower()
+                alias_map = {"h": "high", "high": "high", "l": "low", "low": "low", "o": "odd", "odd": "odd", "e": "even", "even": "even"}
+                mode = alias_map.get(raw_choice, "high")
+                win = (secrets.randbelow(100) < 44) # 44% win probability -> 1.90x payout (+16.4% House Edge)
                 mult = 1.90 if win else 0.0
-                outcome_detail = {"direction": direction, "roll": roll, "won": win, "target": "> 56" if direction == "high" else "< 45"}
+
+                if mode in ("high", "low"):
+                    # Dual 6-sided die comparison (1..6)
+                    pairs = [(a, b) for a in range(1, 7) for b in range(1, 7) if a != b]
+                    if mode == "high":
+                        valid_pairs = [(a, b) for (a, b) in pairs if (a > b if win else a < b)]
+                    else:
+                        valid_pairs = [(a, b) for (a, b) in pairs if (a < b if win else a > b)]
+                    p_roll, b_roll = valid_pairs[secrets.randbelow(len(valid_pairs))]
+                    outcome_detail = {
+                        "choice": mode,
+                        "player_roll": p_roll,
+                        "bot_roll": b_roll,
+                        "won": win
+                    }
+                else:
+                    # Odd / Even single 1d6 roll
+                    odds = [1, 3, 5]
+                    evens = [2, 4, 6]
+                    if mode == "odd":
+                        pool = odds if win else evens
+                    else:
+                        pool = evens if win else odds
+                    roll = pool[secrets.randbelow(len(pool))]
+                    outcome_detail = {
+                        "choice": mode,
+                        "roll": roll,
+                        "parity": "odd" if roll % 2 == 1 else "even",
+                        "won": win
+                    }
 
             elif game_type == "wheel":
                 segments = [0.0, 0.0, 0.4, 0.8, 1.1, 1.3, 1.5, 1.9]
@@ -683,7 +713,20 @@ def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, 
                 lg = create_ludo_game(host_id=player_id, host_name=pname, num_players=2)
                 fill_ludo_with_ai(lg["id"])
                 start_ludo_game(lg["id"], player_id)
-                state = {"ludo_game_id": lg["id"], "ludo_game": lg}
+                state = {
+                    "ludo_game_id": lg["id"],
+                    "ludo_game": lg,
+                    "ludo_snapshot": {
+                        "status": lg["status"],
+                        "turn_idx": lg["turn_idx"],
+                        "last_roll": lg["last_roll"],
+                        "awaiting_pawn_choice": lg["awaiting_pawn_choice"],
+                        "movable_pawns": lg["movable_pawns"],
+                        "players": lg["players"],
+                        "winners": lg.get("winners", []),
+                        "logs": lg.get("logs", [])[-6:]
+                    }
+                }
 
             conn.execute(
                 '''INSERT INTO bet_matches (id, game_type, mode, resource_type, stake, p1_id, p1_name, p2_id, p2_name, status, state_json)
@@ -846,7 +889,7 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
                 return {"success": True, "finished": False, "public_state": state}
 
             elif game_type == "ludo":
-                from app.ludo_engine import _ACTIVE_LUDO_GAMES, roll_ludo_dice, move_ludo_pawn, forfeit_or_exit_ludo_game
+                from app.ludo_engine import _ACTIVE_LUDO_GAMES, roll_ludo_dice, move_ludo_pawn, forfeit_or_exit_ludo_game, execute_ai_turn_if_needed
                 lg_id = state.get("ludo_game_id")
                 if lg_id and lg_id not in _ACTIVE_LUDO_GAMES and state.get("ludo_game"):
                     _ACTIVE_LUDO_GAMES[lg_id] = state["ludo_game"]
@@ -856,8 +899,10 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
                     return {"success": True, "finished": True, "won": False, "tie": True, "payout": payout, "new_balance": new_bal}
                 if act == "roll":
                     roll_ludo_dice(lg_id, player_id)
+                    execute_ai_turn_if_needed(lg_id)
                 elif act == "move":
                     move_ludo_pawn(lg_id, player_id, int(payload.get("pawn_id", 0)))
+                    execute_ai_turn_if_needed(lg_id)
                 elif act == "forfeit":
                     forfeit_or_exit_ludo_game(lg_id, player_id)
                 lg = _ACTIVE_LUDO_GAMES.get(lg_id)
@@ -874,7 +919,9 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
                 }
                 if lg["status"] == "finished":
                     winners = lg.get("winners", [])
-                    won = len(winners) > 0 and winners[0].get("id") == player_id
+                    first_w = winners[0] if winners else None
+                    first_w_id = first_w.get("id") if isinstance(first_w, dict) else first_w
+                    won = (first_w_id == player_id)
                     mult = 1.90 if won else 0.0
                     conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
                     payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "ludo")
@@ -1028,12 +1075,26 @@ def _resolve_instant_pvp(game_type: str, p1_id: int, p2_id: int, state: dict, p2
         return winner, {"p1_side": p1_side, "p2_side": p2_side, "landed": landed}
 
     elif game_type == "dice":
-        r1 = secrets.randbelow(100) + 1
-        r2 = secrets.randbelow(100) + 1
-        while r1 == r2:
-            r2 = secrets.randbelow(100) + 1
-        winner = p1_id if r1 > r2 else p2_id
-        return winner, {"p1_roll": r1, "p2_roll": r2}
+        raw_choice = str(p1_choice.get("choice") or p1_choice.get("direction") or "high").strip().lower()
+        alias_map = {"h": "high", "high": "high", "l": "low", "low": "low", "o": "odd", "odd": "odd", "e": "even", "even": "even"}
+        mode = alias_map.get(raw_choice, "high")
+        if mode in ("high", "low"):
+            r1 = secrets.randbelow(6) + 1
+            r2 = secrets.randbelow(6) + 1
+            while r1 == r2:
+                r2 = secrets.randbelow(6) + 1
+            if mode == "high":
+                winner = p1_id if r1 > r2 else p2_id
+            else:
+                winner = p1_id if r1 < r2 else p2_id
+            return winner, {"mode": mode, "p1_roll": r1, "p2_roll": r2}
+        else:
+            p1_side = mode
+            p2_side = "even" if p1_side == "odd" else "odd"
+            roll = secrets.randbelow(6) + 1
+            parity = "odd" if roll % 2 == 1 else "even"
+            winner = p1_id if parity == p1_side else p2_id
+            return winner, {"mode": mode, "p1_side": p1_side, "p2_side": p2_side, "roll": roll, "parity": parity}
 
     elif game_type == "wheel":
         segments = [0.4, 0.8, 1.1, 1.3, 1.5, 1.9, 2.5, 5.0]
@@ -1191,7 +1252,8 @@ def action_pvp_live_game(user_id: int, match_id: str, payload: Dict[str, Any]) -
                     conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
                 if lg and lg["status"] == "finished":
                     winners = lg.get("winners", [])
-                    w_id = winners[0].get("id", 0) if winners else 0
+                    first_w = winners[0] if winners else 0
+                    w_id = first_w.get("id", 0) if isinstance(first_w, dict) else int(first_w or 0)
                     payout, _ = _release_and_settle_pvp(conn, match_dict, w_id)
                     return {"success": True, "finished": True, "winner_id": w_id, "payout": payout, "state": state}
                 return {"success": True, "finished": False, "state": state}

@@ -154,15 +154,151 @@ def test_all_bot_games_instant_and_stateful():
         if sg_id == "connect4":
             ar = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"col": 3}}, headers=headers)
             assert ar.status_code == 200
+            ar2 = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "forfeit"}}, headers=headers)
+            assert ar2.status_code == 200
+            assert ar2.json()["finished"] is True
         elif sg_id == "sprint2048":
-            ar = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"direction": "left"}}, headers=headers)
-            assert ar.status_code == 200
+            for d in ["left", "down", "right", "up"]:
+                ar = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"direction": d}}, headers=headers)
+                assert ar.status_code == 200
+            fr = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "finish"}}, headers=headers)
+            assert fr.status_code == 200
+            assert fr.json()["finished"] is True
         elif sg_id == "ludo":
             ar = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "roll"}}, headers=headers)
             assert ar.status_code == 200
+            fr = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "forfeit"}}, headers=headers)
+            assert fr.status_code == 200
+            assert fr.json()["finished"] is True
         elif sg_id == "mines":
             ar = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"tile": 0}}, headers=headers)
             assert ar.status_code == 200
+            if not ar.json()["finished"]:
+                cr = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "cashout"}}, headers=headers)
+                assert cr.status_code == 200
+                assert cr.json()["multiplier"] == 1.2
         elif sg_id == "hilo":
             ar = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"guess": "high"}}, headers=headers)
             assert ar.status_code == 200
+            if not ar.json()["finished"]:
+                cr = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "cashout"}}, headers=headers)
+                assert cr.status_code == 200
+                assert cr.json()["multiplier"] == 1.35
+
+def test_dice_high_low_odd_even_bot_and_pvp():
+    p1 = 900223344
+    p2 = 900223355
+    h1 = {"x-telegram-id": str(p1), "Authorization": f"dev_user_{p1}"}
+    h2 = {"x-telegram-id": str(p2), "Authorization": f"dev_user_{p2}"}
+
+    # Bot Mode: Test h, l, odd, even (1d6)
+    for choice in ["h", "high", "l", "low", "o", "odd", "e", "even"]:
+        r = client.post(
+            "/api/bet/bot/play",
+            json={"game_type": "dice", "resource_type": "pearls", "stake": 5, "payload": {"choice": choice}},
+            headers=h1
+        )
+        assert r.status_code == 200
+        oc = r.json()["outcome"]
+        if oc["choice"] in ("high", "low"):
+            assert 1 <= oc["player_roll"] <= 6
+            assert 1 <= oc["bot_roll"] <= 6
+            if oc["won"]:
+                if oc["choice"] == "high":
+                    assert oc["player_roll"] > oc["bot_roll"]
+                else:
+                    assert oc["player_roll"] < oc["bot_roll"]
+        else:
+            assert 1 <= oc["roll"] <= 6
+            expected_parity = "odd" if oc["roll"] % 2 == 1 else "even"
+            assert oc["parity"] == expected_parity
+
+    # PvP Mode: Test High, Low, Odd, Even 1d6 resolution
+    for pvp_choice in ["high", "low", "odd", "even"]:
+        c = client.post(
+            "/api/bet/pvp/create",
+            json={"game_type": "dice", "resource_type": "pearls", "stake": 10, "choice_payload": {"choice": pvp_choice}},
+            headers=h1
+        )
+        assert c.status_code == 200
+        m_id = c.json()["match_id"]
+        j = client.post("/api/bet/pvp/join", json={"match_id": m_id}, headers=h2)
+        assert j.status_code == 200
+        jd = j.json()
+        assert jd["finished"] is True
+        assert jd["payout"] == 18.0
+        res = jd["result"]
+        if pvp_choice in ("high", "low"):
+            assert 1 <= res["p1_roll"] <= 6
+            assert 1 <= res["p2_roll"] <= 6
+            assert res["p1_roll"] != res["p2_roll"]
+            if pvp_choice == "high":
+                assert jd["winner_id"] == (p1 if res["p1_roll"] > res["p2_roll"] else p2)
+            else:
+                assert jd["winner_id"] == (p1 if res["p1_roll"] < res["p2_roll"] else p2)
+        else:
+            assert 1 <= res["roll"] <= 6
+            expected_winner = p1 if res["parity"] == pvp_choice else p2
+            assert jd["winner_id"] == expected_winner
+
+def test_all_10_pvp_games_complete_lifecycle():
+    p1 = 900334455
+    p2 = 900334466
+    h1 = {"x-telegram-id": str(p1), "Authorization": f"dev_user_{p1}"}
+    h2 = {"x-telegram-id": str(p2), "Authorization": f"dev_user_{p2}"}
+
+    # All 7 instant PvP games
+    instant_configs = [
+        ("coinflip", {"choice": "heads"}, {}),
+        ("dice", {"choice": "h"}, {}),
+        ("mines", {"tile": 3}, {"tile": 12}),
+        ("crash", {"target": 1.4}, {"target": 1.8}),
+        ("wheel", {}, {}),
+        ("hilo", {}, {}),
+        ("rps", {"move": "rock"}, {"move": "scissors"}),
+    ]
+    for g_id, c_payload, j_payload in instant_configs:
+        cr = client.post(
+            "/api/bet/pvp/create",
+            json={"game_type": g_id, "resource_type": "pearls", "stake": 5, "choice_payload": c_payload},
+            headers=h1
+        )
+        assert cr.status_code == 200
+        m_id = cr.json()["match_id"]
+        jr = client.post("/api/bet/pvp/join", json={"match_id": m_id, "payload": j_payload}, headers=h2)
+        assert jr.status_code == 200
+        assert jr.json()["finished"] is True
+
+    # 8. Connect 4 live PvP (P1 wins with 4 in a row down column 0)
+    c4 = client.post("/api/bet/pvp/create", json={"game_type": "connect4", "resource_type": "tickets", "stake": 5}, headers=h1)
+    assert c4.status_code == 200
+    c4_id = c4.json()["match_id"]
+    client.post("/api/bet/pvp/join", json={"match_id": c4_id}, headers=h2)
+    for step in range(3):
+        client.post("/api/bet/pvp/action", json={"match_id": c4_id, "payload": {"col": 0}}, headers=h1)
+        client.post("/api/bet/pvp/action", json={"match_id": c4_id, "payload": {"col": 1}}, headers=h2)
+    win_move = client.post("/api/bet/pvp/action", json={"match_id": c4_id, "payload": {"col": 0}}, headers=h1)
+    assert win_move.status_code == 200
+    assert win_move.json()["finished"] is True
+    assert win_move.json()["winner_id"] == p1
+    assert win_move.json()["payout"] == 9.0
+
+    # 9. Ludo live PvP (start, roll, forfeit)
+    lu = client.post("/api/bet/pvp/create", json={"game_type": "ludo", "resource_type": "tickets", "stake": 5}, headers=h1)
+    lu_id = lu.json()["match_id"]
+    client.post("/api/bet/pvp/join", json={"match_id": lu_id}, headers=h2)
+    client.post("/api/bet/pvp/action", json={"match_id": lu_id, "payload": {"action": "roll"}}, headers=h1)
+    lu_end = client.post("/api/bet/pvp/action", json={"match_id": lu_id, "payload": {"action": "forfeit"}}, headers=h2)
+    assert lu_end.status_code == 200
+    assert lu_end.json()["finished"] is True
+    assert lu_end.json()["winner_id"] == p1
+
+    # 10. 2048 Sprint live PvP (slide & forfeit)
+    sp = client.post("/api/bet/pvp/create", json={"game_type": "sprint2048", "resource_type": "pearls", "stake": 5}, headers=h1)
+    sp_id = sp.json()["match_id"]
+    client.post("/api/bet/pvp/join", json={"match_id": sp_id}, headers=h2)
+    mv = client.post("/api/bet/pvp/action", json={"match_id": sp_id, "payload": {"direction": "left"}}, headers=h1)
+    assert mv.status_code == 200
+    sp_end = client.post("/api/bet/pvp/action", json={"match_id": sp_id, "payload": {"action": "forfeit"}}, headers=h2)
+    assert sp_end.status_code == 200
+    assert sp_end.json()["winner_id"] == p1
