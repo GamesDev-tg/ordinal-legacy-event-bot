@@ -10,7 +10,7 @@ window.BetApp = {
     config: null,
     selectedResource: "pearls", // 'pearls' or 'tickets'
     selectedMode: "bot",        // 'bot' or 'pvp'
-    stake: 10,
+    stake: 100,
     activeMatchId: null,
     activeGameType: null,
     activeMatchPoll: null,

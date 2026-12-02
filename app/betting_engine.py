@@ -233,8 +233,8 @@ def _compute_max_bot_bet(reserve: float, resource_type: str, strict_reserve: boo
     if strict_reserve:
         # Profit payout is 0.90 * stake -> never risk more than reserve / 0.90
         return _fmt_amt(min(base_cap, reserve_val / 0.90))
-    # Dynamic scaling: starter micro-cap up to 100/50 + 25% of positive treasury reserve, capped at base_cap
-    starter_safe_cap = 100.0 if resource_type == "pearls" else 50.0
+    # Dynamic scaling: starter micro-cap up to 250/125 + 25% of positive treasury reserve, capped at base_cap
+    starter_safe_cap = 250.0 if resource_type == "pearls" else 125.0
     dynamic_cap = starter_safe_cap + (reserve_val * 0.25)
     return _fmt_amt(min(base_cap, dynamic_cap))
 
@@ -421,8 +421,10 @@ def create_deposit_request(telegram_id: int, resource_type: str, amount: float, 
     if resource_type not in settings.SUPPORTED_RESOURCES:
         raise HTTPException(status_code=400, detail="Resource must be 'pearls' or 'tickets'.")
     amt = _fmt_amt(amount)
-    if amt <= 0 or amt > 1000000:
-        raise HTTPException(status_code=400, detail="Deposit amount must be between 1 and 1,000,000.")
+    min_dep = settings.SUPPORTED_RESOURCES[resource_type]["min_deposit"]
+    res_name = settings.SUPPORTED_RESOURCES[resource_type]["name"]
+    if amt < min_dep or amt > 1000000:
+        raise HTTPException(status_code=400, detail=f"Minimum deposit for {res_name} is {int(min_dep)} {res_name} (max 1,000,000).")
 
     dep_id = "DEP-" + str(uuid.uuid4())[:8].upper()
     conn = get_db_connection()

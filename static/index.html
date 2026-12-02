@@ -51,18 +51,18 @@
             </div>
 
             <div class="stake-presets">
-                <button class="preset-pill" data-val="1" onclick="BetApp.setStake(1)">1</button>
-                <button class="preset-pill" data-val="5" onclick="BetApp.setStake(5)">5</button>
-                <button class="preset-pill active" data-val="10" onclick="BetApp.setStake(10)">10</button>
-                <button class="preset-pill" data-val="25" onclick="BetApp.setStake(25)">25</button>
                 <button class="preset-pill" data-val="50" onclick="BetApp.setStake(50)">50</button>
-                <button class="preset-pill" data-val="100" onclick="BetApp.setStake(100)">100</button>
+                <button class="preset-pill active" data-val="100" onclick="BetApp.setStake(100)">100</button>
+                <button class="preset-pill" data-val="250" onclick="BetApp.setStake(250)">250</button>
+                <button class="preset-pill" data-val="500" onclick="BetApp.setStake(500)">500</button>
+                <button class="preset-pill" data-val="1000" onclick="BetApp.setStake(1000)">1000</button>
+                <button class="preset-pill" data-val="2500" onclick="BetApp.setStake(2500)">2500</button>
             </div>
 
             <div class="stake-input-row">
                 <span style="font-size:0.8rem; color:#94A3B8; font-weight:700;">WAGER:</span>
-                <input type="number" id="stake-input" value="10" min="1" step="1" oninput="BetApp.updateWagerPreview()">
-                <span class="payout-preview" id="payout-preview-txt">Win: 19 🔮 (1.90x)</span>
+                <input type="number" id="stake-input" value="100" min="50" step="10" oninput="BetApp.updateWagerPreview()">
+                <span class="payout-preview" id="payout-preview-txt">Win: 190 🔮 (1.90x)</span>
             </div>
         </div>
 
@@ -145,7 +145,7 @@
                 <option value="pearls">🔮 Pearls</option>
                 <option value="tickets">🎟 Tickets</option>
             </select>
-            <input type="number" id="dep-amount" class="form-field" placeholder="Amount deposited (e.g. 500)" min="1">
+            <input type="number" id="dep-amount" class="form-field" placeholder="Amount (Min: 500 Pearls / 250 Tickets)" min="250">
             <input type="text" id="dep-note" class="form-field" placeholder="Tx Reference / In-Game Sender Username">
             <button class="btn-green" style="width:100%;" onclick="BetApp.submitDeposit()">📥 SUBMIT DEPOSIT FOR CREDIT</button>
         </div>
@@ -238,6 +238,6 @@
         </div>
     </div>
 
-    <script src="/static/js/betting_app.js?v=bet_v1.2"></script>
+    <script src="/static/js/betting_app.js?v=bet_v1.3"></script>
 </body>
 </html>

@@ -59,17 +59,19 @@ class Settings:
             "id": "pearls",
             "name": "Pearls",
             "icon": "🔮",
-            "min_bet": 1.0,
-            "max_bot_bet": 500.0,
-            "starter_demo": 150.0,
+            "min_deposit": 500.0,
+            "min_bet": 100.0,
+            "max_bot_bet": 5000.0,
+            "starter_demo": 1000.0,
         },
         "tickets": {
             "id": "tickets",
             "name": "Tickets",
             "icon": "🎟",
-            "min_bet": 1.0,
-            "max_bot_bet": 250.0,
-            "starter_demo": 75.0,
+            "min_deposit": 250.0,
+            "min_bet": 50.0,
+            "max_bot_bet": 2500.0,
+            "starter_demo": 500.0,
         }
     }
     

@@ -35,6 +35,12 @@ def test_deposit_approval_and_paused_withdrawal():
     assert w_resp.status_code == 403
     assert "PAUSED" in w_resp.json()["detail"].upper()
 
+    # 1b. Below minimum deposit rejected (<500 pearls / <250 tickets)
+    low_dep_p = client.post("/api/bet/deposit", json={"resource_type": "pearls", "amount": 499}, headers=headers)
+    assert low_dep_p.status_code == 400
+    low_dep_t = client.post("/api/bet/deposit", json={"resource_type": "tickets", "amount": 249}, headers=headers)
+    assert low_dep_t.status_code == 400
+
     # 2. Submit deposit request for 500 Pearls
     dep_resp = client.post(
         "/api/bet/deposit",
@@ -102,18 +108,18 @@ def test_pvp_1_8x_payout_and_10_percent_house_rake():
 
 def test_pvp_cancel_refunds_100_percent():
     p1 = 7773001
-    admin_credit_user_resource(p1, "tickets", 50.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p1, "tickets", 100.0, settings.ADMIN_IDS[0])
     h1 = {"x-telegram-id": str(p1), "Authorization": f"dev_user_{p1}"}
     before = client.get("/api/bet/wallet", headers=h1).json()["wallet"]["tickets_balance"]
 
     c_resp = client.post(
         "/api/bet/pvp/create",
-        json={"game_type": "dice", "resource_type": "tickets", "stake": 25},
+        json={"game_type": "dice", "resource_type": "tickets", "stake": 50},
         headers=h1
     )
     match_id = c_resp.json()["match_id"]
     during = client.get("/api/bet/wallet", headers=h1).json()["wallet"]["tickets_balance"]
-    assert during == before - 25.0
+    assert during == before - 50.0
 
     can_resp = client.post("/api/bet/pvp/cancel", json={"match_id": match_id}, headers=h1)
     assert can_resp.status_code == 200
@@ -121,8 +127,14 @@ def test_pvp_cancel_refunds_100_percent():
     assert after == before
 
 def test_all_bot_games_instant_and_stateful():
-    uid = 900112233 # Demo user gets 150 Pearls & 75 Tickets automatically
+    uid = 900112233 # Demo user gets 1000 Pearls & 500 Tickets
+    admin_credit_user_resource(uid, "pearls", 1000.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(uid, "tickets", 500.0, settings.ADMIN_IDS[0])
     headers = {"x-telegram-id": str(uid), "Authorization": f"dev_user_{uid}"}
+
+    # Below min bet rejected (<100 pearls / <50 tickets)
+    assert client.post("/api/bet/bot/play", json={"game_type": "coinflip", "resource_type": "pearls", "stake": 99, "payload": {"choice": "heads"}}, headers=headers).status_code == 400
+    assert client.post("/api/bet/bot/play", json={"game_type": "coinflip", "resource_type": "tickets", "stake": 49, "payload": {"choice": "heads"}}, headers=headers).status_code == 400
 
     # 1. Instant bot games
     for g_id, payload in [
@@ -134,7 +146,7 @@ def test_all_bot_games_instant_and_stateful():
     ]:
         r = client.post(
             "/api/bet/bot/play",
-            json={"game_type": g_id, "resource_type": "pearls", "stake": 5, "payload": payload},
+            json={"game_type": g_id, "resource_type": "pearls", "stake": 100, "payload": payload},
             headers=headers
         )
         assert r.status_code == 200
@@ -144,7 +156,7 @@ def test_all_bot_games_instant_and_stateful():
     for sg_id in ["mines", "hilo", "connect4", "sprint2048", "ludo"]:
         sr = client.post(
             "/api/bet/bot/start",
-            json={"game_type": sg_id, "resource_type": "tickets", "stake": 2},
+            json={"game_type": sg_id, "resource_type": "tickets", "stake": 50},
             headers=headers
         )
         assert sr.status_code == 200
@@ -188,8 +200,8 @@ def test_all_bot_games_instant_and_stateful():
 def test_dice_high_low_odd_even_bot_and_pvp():
     p1 = 900223344
     p2 = 900223355
-    admin_credit_user_resource(p1, "pearls", 200.0, settings.ADMIN_IDS[0])
-    admin_credit_user_resource(p2, "pearls", 200.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p1, "pearls", 2000.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p2, "pearls", 2000.0, settings.ADMIN_IDS[0])
     h1 = {"x-telegram-id": str(p1), "Authorization": f"dev_user_{p1}"}
     h2 = {"x-telegram-id": str(p2), "Authorization": f"dev_user_{p2}"}
 
@@ -197,7 +209,7 @@ def test_dice_high_low_odd_even_bot_and_pvp():
     for choice in ["h", "high", "l", "low", "o", "odd", "e", "even"]:
         r = client.post(
             "/api/bet/bot/play",
-            json={"game_type": "dice", "resource_type": "pearls", "stake": 5, "payload": {"choice": choice}},
+            json={"game_type": "dice", "resource_type": "pearls", "stake": 100, "payload": {"choice": choice}},
             headers=h1
         )
         assert r.status_code == 200
@@ -219,7 +231,7 @@ def test_dice_high_low_odd_even_bot_and_pvp():
     for pvp_choice in ["high", "low", "odd", "even"]:
         c = client.post(
             "/api/bet/pvp/create",
-            json={"game_type": "dice", "resource_type": "pearls", "stake": 10, "choice_payload": {"choice": pvp_choice}},
+            json={"game_type": "dice", "resource_type": "pearls", "stake": 100, "choice_payload": {"choice": pvp_choice}},
             headers=h1
         )
         assert c.status_code == 200
@@ -228,7 +240,7 @@ def test_dice_high_low_odd_even_bot_and_pvp():
         assert j.status_code == 200
         jd = j.json()
         assert jd["finished"] is True
-        assert jd["payout"] == 18.0
+        assert jd["payout"] == 180.0
         res = jd["result"]
         if pvp_choice in ("high", "low"):
             assert 1 <= res["p1_roll"] <= 6
@@ -246,6 +258,10 @@ def test_dice_high_low_odd_even_bot_and_pvp():
 def test_all_10_pvp_games_complete_lifecycle():
     p1 = 900334455
     p2 = 900334466
+    admin_credit_user_resource(p1, "pearls", 2000.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p2, "pearls", 2000.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p1, "tickets", 1000.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p2, "tickets", 1000.0, settings.ADMIN_IDS[0])
     h1 = {"x-telegram-id": str(p1), "Authorization": f"dev_user_{p1}"}
     h2 = {"x-telegram-id": str(p2), "Authorization": f"dev_user_{p2}"}
 
@@ -262,7 +278,7 @@ def test_all_10_pvp_games_complete_lifecycle():
     for g_id, c_payload, j_payload in instant_configs:
         cr = client.post(
             "/api/bet/pvp/create",
-            json={"game_type": g_id, "resource_type": "pearls", "stake": 5, "choice_payload": c_payload},
+            json={"game_type": g_id, "resource_type": "pearls", "stake": 100, "choice_payload": c_payload},
             headers=h1
         )
         assert cr.status_code == 200
@@ -272,7 +288,7 @@ def test_all_10_pvp_games_complete_lifecycle():
         assert jr.json()["finished"] is True
 
     # 8. Connect 4 live PvP (P1 wins with 4 in a row down column 0)
-    c4 = client.post("/api/bet/pvp/create", json={"game_type": "connect4", "resource_type": "tickets", "stake": 5}, headers=h1)
+    c4 = client.post("/api/bet/pvp/create", json={"game_type": "connect4", "resource_type": "tickets", "stake": 50}, headers=h1)
     assert c4.status_code == 200
     c4_id = c4.json()["match_id"]
     client.post("/api/bet/pvp/join", json={"match_id": c4_id}, headers=h2)
@@ -283,10 +299,10 @@ def test_all_10_pvp_games_complete_lifecycle():
     assert win_move.status_code == 200
     assert win_move.json()["finished"] is True
     assert win_move.json()["winner_id"] == p1
-    assert win_move.json()["payout"] == 9.0
+    assert win_move.json()["payout"] == 90.0
 
     # 9. Ludo live PvP (start, roll, forfeit)
-    lu = client.post("/api/bet/pvp/create", json={"game_type": "ludo", "resource_type": "tickets", "stake": 5}, headers=h1)
+    lu = client.post("/api/bet/pvp/create", json={"game_type": "ludo", "resource_type": "tickets", "stake": 50}, headers=h1)
     lu_id = lu.json()["match_id"]
     client.post("/api/bet/pvp/join", json={"match_id": lu_id}, headers=h2)
     client.post("/api/bet/pvp/action", json={"match_id": lu_id, "payload": {"action": "roll"}}, headers=h1)
@@ -296,7 +312,7 @@ def test_all_10_pvp_games_complete_lifecycle():
     assert lu_end.json()["winner_id"] == p1
 
     # 10. 2048 Sprint live PvP (slide & forfeit)
-    sp = client.post("/api/bet/pvp/create", json={"game_type": "sprint2048", "resource_type": "pearls", "stake": 5}, headers=h1)
+    sp = client.post("/api/bet/pvp/create", json={"game_type": "sprint2048", "resource_type": "pearls", "stake": 100}, headers=h1)
     sp_id = sp.json()["match_id"]
     client.post("/api/bet/pvp/join", json={"match_id": sp_id}, headers=h2)
     mv = client.post("/api/bet/pvp/action", json={"match_id": sp_id, "payload": {"direction": "left"}}, headers=h1)
