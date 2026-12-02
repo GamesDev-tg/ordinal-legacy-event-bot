@@ -322,12 +322,6 @@ def init_postgres_db():
         ALTER TABLE users ADD COLUMN IF NOT EXISTS wick_cooldown_seconds INTEGER DEFAULT 120;
         ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS bonus_multiplier INTEGER DEFAULT 1;
 
-        try:
-            conn.execute("ALTER TABLE game_sessions DROP CONSTRAINT IF EXISTS game_sessions_game_type_check;")
-            conn.execute("ALTER TABLE game_sessions ADD CONSTRAINT game_sessions_game_type_check CHECK (game_type BETWEEN 1 AND 10);")
-        except Exception:
-            pass
-
         CREATE INDEX IF NOT EXISTS idx_users_points ON users (points_total DESC);
         CREATE INDEX IF NOT EXISTS idx_users_tier ON users (tier_level);
         CREATE INDEX IF NOT EXISTS idx_users_gharana ON users (gharana_id);
