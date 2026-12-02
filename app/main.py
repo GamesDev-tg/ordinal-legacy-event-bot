@@ -70,6 +70,7 @@ app.include_router(bet_router)
 @app.post("/webhook")
 async def telegram_webhook(request: Request):
     try:
+        ensure_db_initialized()
         update = await request.json()
         if not isinstance(update, dict):
             return {"ok": True}
