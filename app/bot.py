@@ -454,9 +454,14 @@ async def sync_telegram_bot_commands() -> bool:
             {"command": "bet", "description": "Open 10 Betting Games (PvP 1.8x & Bot 1.9x)"},
             {"command": "wallet", "description": "View your Pearls & Tickets balance"},
             {"command": "deposit", "description": "Deposit Pearls/Tickets via @OrdinaL_Finance"},
-            {"command": "withdraw", "description": "Check withdrawal status"},
+            {"command": "withdraw", "description": "Check withdrawal status (Paused)"},
+            {"command": "dice", "description": "1d6 High/Low (h/l) & Odd/Even Dice"},
+            {"command": "ludo", "description": "Ludo Cash Arena"},
+            {"command": "c4", "description": "Connect 4 Wager Duel"},
+            {"command": "rps", "description": "Rock-Paper-Scissors Clash"},
+            {"command": "flip", "description": "Cyber Coinflip"},
             {"command": "top", "description": "View top Bet Arena winners"},
-            {"command": "help", "description": "Show Bet Arena rules & commands"},
+            {"command": "help", "description": "Full Bet Arena guide & commands"},
         ]
     elif theme == "christmas":
         commands = [
@@ -1588,45 +1593,29 @@ async def handle_bot_message(message: Dict[str, Any]):
         from app.festival_engine import get_active_festival
         theme = get_active_festival()
         if theme == "arcade":
-            arcade_text = (
-                f"🕹️ <b>ORDINAL LEGACY ARCADE ARENA</b> 🕹️\n"
+            bet_hub_text = (
+                f"🎰 <b>ORDINAL LEGACY: BET ARENA</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"Welcome to the competitive mini-games hub! Play multiplayer tournaments, casual duels, or compete vs AI:\n\n"
-                f"• 🎲 <b>Multiplayer Ludo (2–8 Players)</b>: /ludo [2-8]\n"
-                f"• 🔴 <b>Connect 4 (Gravity 4-in-a-Row)</b>: /c4 or /connect4\n"
-                f"• ⚡ <b>2048 Satoshis Merge Puzzle</b>: /2048\n"
-                f"• 🔤 <b>Crypto Wordle (5-Letter Clash)</b>: /wordle\n"
-                f"• 🎲 <b>Dice Duel & RPS Clash</b>: /duel, /rps, /flip\n\n"
-                f"<i>Tap any game button below to start:</i>"
+                f"Stake <b>🔮 Pearls</b> or <b>🎟 Tickets</b> across 10 server-verified games:\n"
+                f"• ⚔️ <b>PvP Duels</b>: Both bet X ➔ Winner takes <b>1.80x</b>!\n"
+                f"• 🤖 <b>vs House Bot</b>: Winner takes <b>1.90x</b> profit!\n\n"
+                f"🎮 <b>10 Betting Games</b>:\n"
+                f"🪙 Coinflip • 🎲 Dice (High/Low/Odd/Even) • 💣 Cyber Mines • 🚀 Crash • 🎡 Risk Wheel • 🃏 Hi-Lo • ✊ RPS • 🔴 Connect 4 • ♟️ Ludo • ⚡ 2048 Sprint\n\n"
+                f"📥 Deposit ID: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})"
             )
-            arcade_kb = {
+            bet_hub_kb = {
                 "inline_keyboard": [
+                    [{"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}}],
                     [
-                        {"text": "🚀 Open Arcade Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}}
+                        {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
+                        {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
                     ],
                     [
-                        {"text": "🎲 Play Ludo (2–8P)", "callback_data": f"ludo_prompt:{user_id}"},
-                        {"text": "🔴 Connect 4", "callback_data": f"c4_prompt:{user_id}"}
-                    ],
-                    [
-                        {"text": "⚡ 2048 Satoshis", "callback_data": f"2048_start:{user_id}"},
-                        {"text": "🔤 Crypto Wordle", "callback_data": f"wordle_start:{user_id}"}
-                    ],
-                    [
-                        {"text": "🎲 Dice Duel (vs AI)", "callback_data": f"play_dice_ai:{user_id}"},
-                        {"text": "⚔️ RPS Clash (vs AI)", "callback_data": f"play_rps_ai:{user_id}"}
-                    ],
-                    [
-                        {"text": "🪙 Satoshi Flip", "callback_data": f"play_coin_ai:{user_id}"},
-                        {"text": "⚡ Daily Booster", "callback_data": f"cmd_shubh:{user_id}"}
-                    ],
-                    [
-                        {"text": "👥 Squad Invite Link", "callback_data": f"cmd_shagun:{user_id}"},
-                        {"text": "🏆 Top Leaderboard", "callback_data": f"cmd_top:{user_id}"}
+                        {"text": "📖 Full Guide & Rules", "callback_data": f"cmd_bet_help:{user_id}"}
                     ]
                 ]
             }
-            await send_telegram_message(chat_id, arcade_text, arcade_kb)
+            await send_telegram_message(chat_id, bet_hub_text, bet_hub_kb)
             return
 
         from app.game_engine import get_gharana_boost_status
@@ -2107,47 +2096,25 @@ async def handle_bot_message(message: Dict[str, Any]):
         return
 
     elif text in ("/arcade", "/arcadegames", "/games"):
-        from app.festival_engine import get_active_festival, get_festival_config
-        cfg = get_festival_config()
-        arcade_text = (
-            f"🕹️ <b>ORDINAL LEGACY ARCADE ARENA</b> 🕹️\n"
+        bet_hub_text = (
+            f"🎰 <b>ORDINAL LEGACY: BET ARENA (10 GAMES)</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            f"Welcome to the competitive mini-games hub! Play multiplayer tournaments, casual duels, or compete vs AI:\n\n"
-            f"• 🎲 <b>Multiplayer Ludo (2–8 Players)</b>: /ludo [2-8]\n"
-            f"• 🔴 <b>Connect 4 (Gravity 4-in-a-Row)</b>: /c4 or /connect4\n"
-            f"• ⚡ <b>2048 Satoshis Merge Puzzle</b>: /2048\n"
-            f"• 🔤 <b>Crypto Wordle (5-Letter Clash)</b>: /wordle\n"
-            f"• 🎲 <b>Dice Duel & RPS Clash</b>: /duel, /rps, /flip\n\n"
-            f"<i>Tap any game button below to start:</i>"
+            f"Arcade mode has been upgraded into the <b>Resource Bet Arena</b>!\n"
+            f"• Stake <b>🔮 Pearls</b> or <b>🎟 Tickets</b>\n"
+            f"• ⚔️ <b>vs Player (PvP)</b>: Win <b>1.80x</b>!\n"
+            f"• 🤖 <b>vs House Bot</b>: Win <b>1.90x</b> profit!\n\n"
+            f"📥 Deposit Target: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})"
         )
-        arcade_kb = {
+        bet_hub_kb = {
             "inline_keyboard": [
+                [{"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}}],
                 [
-                    {"text": "🚀 Open Arcade Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}}
-                ],
-                [
-                    {"text": "🎲 Play Ludo (2–8P)", "callback_data": f"ludo_prompt:{user_id}"},
-                    {"text": "🔴 Connect 4", "callback_data": f"c4_prompt:{user_id}"}
-                ],
-                [
-                    {"text": "⚡ 2048 Satoshis", "callback_data": f"2048_start:{user_id}"},
-                    {"text": "🔤 Crypto Wordle", "callback_data": f"wordle_start:{user_id}"}
-                ],
-                [
-                    {"text": "🎲 Dice Duel (vs AI)", "callback_data": f"play_dice_ai:{user_id}"},
-                    {"text": "⚔️ RPS Clash (vs AI)", "callback_data": f"play_rps_ai:{user_id}"}
-                ],
-                [
-                    {"text": "🪙 Satoshi Flip", "callback_data": f"play_coin_ai:{user_id}"},
-                    {"text": "⚡ Daily Booster", "callback_data": f"cmd_shubh:{user_id}"}
-                ],
-                [
-                    {"text": "👥 Squad Invite Link", "callback_data": f"cmd_shagun:{user_id}"},
-                    {"text": "🏆 Top Leaderboard", "callback_data": f"cmd_top:{user_id}"}
+                    {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
+                    {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
                 ]
             ]
         }
-        await send_telegram_message(chat_id, arcade_text, arcade_kb)
+        await send_telegram_message(chat_id, bet_hub_text, bet_hub_kb)
         return
 
     elif text.startswith(("/ludo", "/ludogame")):
@@ -3962,17 +3929,31 @@ async def handle_bot_message(message: Dict[str, Any]):
             )
         else:
             help_text = (
-                f"🎰 <b>ORDINAL LEGACY: BET ARENA COMMANDS</b>\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"💰 <b>Vault, Deposits & Betting:</b>\n"
+                f"🎰 <b>ORDINAL LEGACY: BET ARENA COMMANDS & GUIDE</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                f"📘 <b>HOW IT WORKS (PLAY & WIN RESOURCES):</b>\n"
+                f"1️⃣ <b>Deposit Resources</b>: Send <b>🔮 Pearls</b> or <b>🎟 Tickets</b> to Account ID <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then submit your claim in the Vault tab or via:\n"
+                f"   <code>/deposit pearls &lt;amount&gt; &lt;tx_note&gt;</code>\n"
+                f"   <code>/deposit tickets &lt;amount&gt; &lt;tx_note&gt;</code>\n"
+                f"2️⃣ <b>Pick Mode & Stakes</b>: Bet Pearls to win Pearls, or bet Tickets to win Tickets!\n"
+                f"   • ⚔️ <b>vs Player (PvP)</b>: Both submit X ➔ Winner takes <b>1.80x</b>!\n"
+                f"   • 🤖 <b>vs House Bot</b>: Winner takes <b>1.90x</b> (+90% profit)!\n"
+                f"3️⃣ <b>1d6 High/Low & Odd/Even Dice</b>:\n"
+                f"   • <b>High (H)</b>: Higher die (1–6) wins (e.g. 6 beats 3)\n"
+                f"   • <b>Low (L)</b>: Lower die (1–6) wins (e.g. 1 beats 5)\n"
+                f"   • <b>Odd / Even</b>: Pick 1,3,5 (Odd) or 2,4,6 (Even)\n"
+                f"4️⃣ <b>Withdrawals</b>: ⏸️ <i>Temporarily Paused while liquidity pools scale — deposits & winnings stay safely saved in your Vault ledger.</i>\n\n"
+                f"🎮 <b>10 LIVE BETTING MINI-GAMES:</b>\n"
+                f"🪙 Coinflip • 🎲 1d6 High/Low/Odd/Even Dice • 💣 Cyber Mines • 🚀 Satoshi Crash • 🎡 Risk Wheel • 🃏 Hi-Lo Cards • ✊ RPS Clash • 🔴 Connect 4 • ♟️ Ludo Cash • ⚡ 2048 Sprint\n\n"
+                f"⚙️ <b>ALL BOT COMMANDS:</b>\n"
+                f"• `/start` — Launch Bet Arena & check your Vault\n"
                 f"• `/bet` or `/arena` — Open the 10-Game Betting Mini-App\n"
-                f"• `/wallet` or `/balance` — Check your 🔮 Pearls & 🎟 Tickets balances\n"
-                f"• `/deposit [pearls|tickets] [amt] [note]` — Deposit via <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
-                f"• `/withdraw` — Check withdrawal status (Currently Paused)\n"
-                f"• `/top` — View top winners leaderboard\n\n"
-                f"🎮 <b>10 Betting Mini-Games (1.80x PvP • 1.90x Bot):</b>\n"
-                f"Coinflip, Dice, Cyber Mines, Satoshi Crash, Risk Wheel, Hi-Lo Cards, RPS, Connect 4, Ludo Cash, 2048 Sprint.\n\n"
-                f"• `/help` — Show this guide"
+                f"• `/wallet` or `/balance` — View available & locked 🔮 Pearls / 🎟 Tickets\n"
+                f"• `/deposit [pearls|tickets] [amt] [note]` — Deposit guide or submit claim\n"
+                f"• `/withdraw` — View withdrawal status\n"
+                f"• `/dice` / `/flip` / `/rps` / `/c4` / `/ludo` — Quick-launch games\n"
+                f"• `/top` — View top Pearls & Tickets winners\n"
+                f"• `/help` — Show this complete player guide"
             )
         await send_telegram_message(chat_id, help_text)
         return
@@ -4069,7 +4050,17 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         elif action == "cmd_deposit_info":
             await send_telegram_message(chat_id, f"📥 Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 100 your_note</code>")
         else:
-            await send_telegram_message(chat_id, "📖 <b>Betting Rules</b>:\n• ⚔️ <b>PvP</b>: Both stake X ➔ Winner gets <b>1.80x</b>!\n• 🤖 <b>vs Bot</b>: Winner gets <b>1.90x</b>!")
+            await send_telegram_message(
+                chat_id,
+                f"📖 <b>BET ARENA QUICK GUIDE</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"• 📥 <b>Deposit</b>: Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}) and claim via <code>/deposit</code> or the Vault tab.\n"
+                f"• ⚔️ <b>PvP</b>: Both stake X ➔ Winner wins <b>1.80x</b>!\n"
+                f"• 🤖 <b>vs Bot</b>: Winner wins <b>1.90x</b> profit!\n"
+                f"• 🎲 <b>1d6 Dice</b>: Pick High (H), Low (L), Odd, or Even.\n"
+                f"• ⏸️ <b>Withdrawals</b>: Temporarily paused while pools scale.\n\n"
+                f"Run <code>/help</code> anytime for all commands!"
+            )
         return
 
     if action == "switch_fest":
