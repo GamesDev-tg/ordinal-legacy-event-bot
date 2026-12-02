@@ -11,12 +11,13 @@ from app.routes.referral_routes import router as referral_router
 from app.routes.community_routes import router as community_router
 from app.routes.admin_routes import router as admin_router
 from app.routes.live_routes import router as live_router
+from app.routes.bet_routes import router as bet_router
 from app.bot import handle_bot_message, handle_bot_callback_query, handle_bot_chat_member
 
 app = FastAPI(
-    title="Ordinal Legacy Event Bot API",
-    description="Backend API for the Diwali Maha Deepotsav Telegram Mini App & Bot",
-    version="3.0.0"
+    title="Ordinal Legacy — Betting Arena & Vault API",
+    description="Real-time PvP & House Resource Betting Arena for Pearls & Tickets",
+    version="4.0.0"
 )
 
 app.add_middleware(
@@ -64,6 +65,7 @@ app.include_router(referral_router)
 app.include_router(community_router)
 app.include_router(admin_router)
 app.include_router(live_router)
+app.include_router(bet_router)
 
 @app.post("/webhook")
 async def telegram_webhook(request: Request):

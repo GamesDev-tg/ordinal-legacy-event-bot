@@ -1,0 +1,1439 @@
+import json
+import math
+import uuid
+import time
+import random
+import secrets
+import datetime
+from typing import Dict, Any, List, Optional, Tuple
+from fastapi import HTTPException
+from app.config import settings
+from app.database import get_db_connection, is_postgres, is_withdrawals_paused, get_system_setting
+
+# ---------------------------------------------------------------------------
+# 10 Betting Mini-Games Catalog
+# ---------------------------------------------------------------------------
+BETTING_GAMES = {
+    "coinflip": {
+        "id": "coinflip",
+        "name": "Cyber Coinflip",
+        "icon": "🪙",
+        "category": "instant",
+        "tagline": "Heads or Tails • Instant 1.8x PvP / 1.9x Bot",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "44% Win Chance • 1.90x Return",
+    },
+    "dice": {
+        "id": "dice",
+        "name": "High-Low Dice",
+        "icon": "🎲",
+        "category": "instant",
+        "tagline": "Roll 1–100 • High Roll Duel or Over/Under",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "Over 56 or Under 45 • 1.90x Return",
+    },
+    "mines": {
+        "id": "mines",
+        "name": "Cyber Mines",
+        "icon": "💣",
+        "category": "instant",
+        "tagline": "5x5 Bomb Grid • Cash out up to 1.90x or PvP Survival",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "6 Hidden Mines • 1.2x / 1.5x / 1.9x Cashout",
+    },
+    "crash": {
+        "id": "crash",
+        "name": "Satoshi Crash",
+        "icon": "🚀",
+        "category": "instant",
+        "tagline": "Lock target multiplier before rocket crashes",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "Target 1.15x–1.90x • 12% House Crash Edge",
+    },
+    "wheel": {
+        "id": "wheel",
+        "name": "Neon Risk Wheel",
+        "icon": "🎡",
+        "category": "instant",
+        "tagline": "Spin multiplier wheel up to 1.90x or High-Spin PvP",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "8 Segments (0x to 1.90x) • High-Spin PvP 1.8x",
+    },
+    "hilo": {
+        "id": "hilo",
+        "name": "Hi-Lo Card Predict",
+        "icon": "🃏",
+        "category": "instant",
+        "tagline": "Predict Higher or Lower card • Chain for 1.90x",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "1 Hit 1.35x • 2 Hits 1.90x",
+    },
+    "rps": {
+        "id": "rps",
+        "name": "RPS Clash",
+        "icon": "✊",
+        "category": "instant",
+        "tagline": "Rock Paper Scissors • Live Commit PvP or vs Bot",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "Decisive Win Pays 1.90x",
+    },
+    "connect4": {
+        "id": "connect4",
+        "name": "Connect 4 Wager",
+        "icon": "🔴",
+        "category": "strategy",
+        "tagline": "7x6 Gravity Strategy • Live PvP or vs Pro AI",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "Beat Minimax Pro AI for 1.90x",
+    },
+    "ludo": {
+        "id": "ludo",
+        "name": "Ludo Cash Arena",
+        "icon": "♟️",
+        "category": "strategy",
+        "tagline": "Live Wager Ludo • 2P (1.8x) or 4P (3.6x) Pot",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "Beat Tactical AI Bot for 1.90x",
+    },
+    "sprint2048": {
+        "id": "sprint2048",
+        "name": "2048 Score Sprint",
+        "icon": "⚡",
+        "category": "strategy",
+        "tagline": "35-Move Server-Verified 2048 • Score Challenge",
+        "supports_pvp": True,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 1.90,
+        "bot_odds_info": "Reach 450+ Score in 35 Moves for 1.90x",
+    }
+}
+
+def _fmt_amt(val: float) -> float:
+    return round(float(val or 0.0), 2)
+
+def is_demo_account(telegram_id: int, username: Optional[str] = None) -> bool:
+    if telegram_id >= 900000000:
+        return True
+    if username and ("demo_" in username or "guest_" in username):
+        return True
+    return False
+
+def ensure_wallet(conn, telegram_id: int) -> Dict[str, Any]:
+    """Ensures a resource_wallets row exists for telegram_id; returns dict."""
+    row = conn.execute("SELECT * FROM resource_wallets WHERE telegram_id = ?", (telegram_id,)).fetchone()
+    if row:
+        return dict(row)
+
+    u_row = conn.execute("SELECT username, first_name FROM users WHERE telegram_id = ?", (telegram_id,)).fetchone()
+    uname = u_row["username"] if u_row else None
+    is_demo = is_demo_account(telegram_id, uname)
+
+    init_pearls = settings.SUPPORTED_RESOURCES["pearls"]["starter_demo"] if is_demo else 0.0
+    init_tickets = settings.SUPPORTED_RESOURCES["tickets"]["starter_demo"] if is_demo else 0.0
+
+    conn.execute(
+        '''INSERT INTO resource_wallets (telegram_id, pearls_balance, tickets_balance)
+           VALUES (?, ?, ?)''',
+        (telegram_id, init_pearls, init_tickets)
+    )
+    if is_demo:
+        conn.execute(
+            '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+               VALUES (?, 'pearls', 'demo_grant', ?, ?, 'demo_init', 'Sandbox Demo Allowance')''',
+            (telegram_id, init_pearls, init_pearls)
+        )
+        conn.execute(
+            '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+               VALUES (?, 'tickets', 'demo_grant', ?, ?, 'demo_init', 'Sandbox Demo Allowance')''',
+            (telegram_id, init_tickets, init_tickets)
+        )
+
+    row = conn.execute("SELECT * FROM resource_wallets WHERE telegram_id = ?", (telegram_id,)).fetchone()
+    return dict(row)
+
+def get_user_wallet_summary(telegram_id: int) -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        with conn:
+            u = conn.execute("SELECT telegram_id, username, first_name FROM users WHERE telegram_id = ?", (telegram_id,)).fetchone()
+            w = ensure_wallet(conn, telegram_id)
+            treasury = conn.execute("SELECT * FROM house_treasury WHERE id = 1").fetchone()
+            t_dict = dict(treasury) if treasury else {"pearls_reserve": 0, "tickets_reserve": 0}
+            pending_deps = conn.execute(
+                "SELECT * FROM deposit_requests WHERE telegram_id = ? ORDER BY created_at DESC LIMIT 10",
+                (telegram_id,)
+            ).fetchall()
+            ledger = conn.execute(
+                "SELECT * FROM wallet_ledger WHERE telegram_id = ? ORDER BY id DESC LIMIT 20",
+                (telegram_id,)
+            ).fetchall()
+    finally:
+        conn.close()
+
+    uname = u["username"] if u else None
+    is_demo = is_demo_account(telegram_id, uname)
+    strict_reserve = get_system_setting("strict_bot_reserve", "0") == "1"
+
+    return {
+        "telegram_id": telegram_id,
+        "username": uname,
+        "first_name": u["first_name"] if u else f"Player_{telegram_id}",
+        "is_demo": is_demo,
+        "pearls_balance": _fmt_amt(w["pearls_balance"]),
+        "tickets_balance": _fmt_amt(w["tickets_balance"]),
+        "pearls_locked": _fmt_amt(w["pearls_locked"]),
+        "tickets_locked": _fmt_amt(w["tickets_locked"]),
+        "total_pearls_deposited": _fmt_amt(w["total_pearls_deposited"]),
+        "total_tickets_deposited": _fmt_amt(w["total_tickets_deposited"]),
+        "total_pearls_won": _fmt_amt(w["total_pearls_won"]),
+        "total_tickets_won": _fmt_amt(w["total_tickets_won"]),
+        "deposit_account_id": settings.DEPOSIT_ACCOUNT_ID,
+        "deposit_account_username": settings.DEPOSIT_ACCOUNT_USERNAME,
+        "withdrawals_paused": is_withdrawals_paused(),
+        "bot_limits": {
+            "pearls": _compute_max_bot_bet(t_dict.get("pearls_reserve", 0.0), "pearls", strict_reserve),
+            "tickets": _compute_max_bot_bet(t_dict.get("tickets_reserve", 0.0), "tickets", strict_reserve),
+        },
+        "deposits": [dict(d) for d in pending_deps],
+        "ledger": [dict(l) for l in ledger],
+    }
+
+def _compute_max_bot_bet(reserve: float, resource_type: str, strict_reserve: bool = False) -> float:
+    cfg = settings.SUPPORTED_RESOURCES[resource_type]
+    base_cap = cfg["max_bot_bet"]
+    reserve_val = max(0.0, float(reserve or 0.0))
+    if strict_reserve:
+        # Profit payout is 0.90 * stake -> never risk more than reserve / 0.90
+        return _fmt_amt(min(base_cap, reserve_val / 0.90))
+    # Dynamic scaling: starter micro-cap up to 100/50 + 25% of positive treasury reserve, capped at base_cap
+    starter_safe_cap = 100.0 if resource_type == "pearls" else 50.0
+    dynamic_cap = starter_safe_cap + (reserve_val * 0.25)
+    return _fmt_amt(min(base_cap, dynamic_cap))
+
+def _validate_resource_and_stake(resource_type: str, stake: float):
+    if resource_type not in settings.SUPPORTED_RESOURCES:
+        raise HTTPException(status_code=400, detail="Unsupported resource type. Choose 'pearls' or 'tickets'.")
+    cfg = settings.SUPPORTED_RESOURCES[resource_type]
+    if stake < cfg["min_bet"]:
+        raise HTTPException(status_code=400, detail=f"Minimum bet is {cfg['min_bet']} {cfg['name']}.")
+    if round(stake, 2) <= 0:
+        raise HTTPException(status_code=400, detail="Bet amount must be greater than 0.")
+
+def _lock_user_stake(conn, telegram_id: int, resource_type: str, stake: float, ref_id: str, note: str):
+    bal_col = f"{resource_type}_balance"
+    lock_col = f"{resource_type}_locked"
+    wag_col = f"total_{resource_type}_wagered"
+    w = ensure_wallet(conn, telegram_id)
+    avail = float(w[bal_col] or 0.0)
+    if avail < stake:
+        icon = settings.SUPPORTED_RESOURCES[resource_type]["icon"]
+        name = settings.SUPPORTED_RESOURCES[resource_type]["name"]
+        raise HTTPException(status_code=400, detail=f"Insufficient {icon} {name}! Available: {_fmt_amt(avail)}, Needed: {_fmt_amt(stake)}. Deposit via {settings.DEPOSIT_ACCOUNT_USERNAME} ({settings.DEPOSIT_ACCOUNT_ID}).")
+
+    new_bal = _fmt_amt(avail - stake)
+    new_lock = _fmt_amt(float(w[lock_col] or 0.0) + stake)
+    new_wag = _fmt_amt(float(w[wag_col] or 0.0) + stake)
+
+    conn.execute(
+        f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {wag_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+        (new_bal, new_lock, new_wag, telegram_id)
+    )
+    conn.execute(
+        '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+           VALUES (?, ?, 'bet_lock', ?, ?, ?, ?)''',
+        (telegram_id, resource_type, -_fmt_amt(stake), new_bal, ref_id, note)
+    )
+
+def _release_and_settle_pvp(conn, match_row: dict, winner_id: int):
+    """Settles a PvP match. winner_id == 0 means tie/draw refund (minus 10% rake or full refund)."""
+    resource_type = match_row["resource_type"]
+    stake = float(match_row["stake"])
+    p1_id = match_row["p1_id"]
+    p2_id = match_row["p2_id"]
+    match_id = match_row["id"]
+
+    bal_col = f"{resource_type}_balance"
+    lock_col = f"{resource_type}_locked"
+    won_col = f"total_{resource_type}_won"
+    res_col = f"{resource_type}_reserve"
+    rake_col = f"{resource_type}_rake_earned"
+
+    total_pot = _fmt_amt(stake * 2.0)
+    if winner_id in (p1_id, p2_id):
+        payout = _fmt_amt(stake * settings.PVP_WIN_MULTIPLIER) # 1.80x
+        house_fee = _fmt_amt(total_pot - payout)               # 0.20x (10% of pot)
+        loser_id = p2_id if winner_id == p1_id else p1_id
+
+        # Unlock loser stake
+        lw = ensure_wallet(conn, loser_id)
+        conn.execute(
+            f"UPDATE resource_wallets SET {lock_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+            (max(0.0, _fmt_amt(float(lw[lock_col] or 0.0) - stake)), loser_id)
+        )
+        conn.execute(
+            '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+               VALUES (?, ?, 'bet_loss', 0, ?, ?, ?)''',
+            (loser_id, resource_type, _fmt_amt(lw[bal_col]), match_id, f"Lost PvP {match_row['game_type']}")
+        )
+
+        # Unlock & credit winner 1.80x
+        ww = ensure_wallet(conn, winner_id)
+        new_w_lock = max(0.0, _fmt_amt(float(ww[lock_col] or 0.0) - stake))
+        new_w_bal = _fmt_amt(float(ww[bal_col] or 0.0) + payout)
+        new_w_won = _fmt_amt(float(ww[won_col] or 0.0) + payout)
+        conn.execute(
+            f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {won_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+            (new_w_bal, new_w_lock, new_w_won, winner_id)
+        )
+        conn.execute(
+            '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+               VALUES (?, ?, 'bet_win_pvp', ?, ?, ?, ?)''',
+            (winner_id, resource_type, payout, new_w_bal, match_id, f"Won PvP {match_row['game_type']} (1.80x)")
+        )
+
+        # Credit House Treasury ONLY for non-demo players so real treasury stays pure
+        if not is_demo_account(winner_id) and not is_demo_account(loser_id):
+            conn.execute(
+                f"UPDATE house_treasury SET {res_col} = {res_col} + ?, {rake_col} = {rake_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
+                (house_fee, house_fee)
+            )
+    else:
+        # Draw/Tie: refund 100% of stake to both players
+        payout = stake
+        house_fee = 0.0
+        for pid in (p1_id, p2_id):
+            if pid and pid > 0:
+                pw = ensure_wallet(conn, pid)
+                new_lock = max(0.0, _fmt_amt(float(pw[lock_col] or 0.0) - stake))
+                new_bal = _fmt_amt(float(pw[bal_col] or 0.0) + stake)
+                conn.execute(
+                    f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                    (new_bal, new_lock, pid)
+                )
+                conn.execute(
+                    '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                       VALUES (?, ?, 'bet_refund', ?, ?, ?, ?)''',
+                    (pid, resource_type, stake, new_bal, match_id, f"Draw refund {match_row['game_type']}")
+                )
+
+    conn.execute(
+        '''UPDATE bet_matches SET status = 'finished', winner_id = ?, payout_amount = ?, house_fee = ?, finished_at = CURRENT_TIMESTAMP
+           WHERE id = ?''',
+        (winner_id, payout, house_fee, match_id)
+    )
+    return payout, house_fee
+
+def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, stake: float, payout_multiplier: float, game_type: str):
+    """Settles a Bot match. payout_multiplier=0.0 means loss, up to 1.90x means win."""
+    bal_col = f"{resource_type}_balance"
+    lock_col = f"{resource_type}_locked"
+    won_col = f"total_{resource_type}_won"
+    res_col = f"{resource_type}_reserve"
+    bot_col = f"{resource_type}_bot_net"
+
+    pw = ensure_wallet(conn, player_id)
+    new_lock = max(0.0, _fmt_amt(float(pw[lock_col] or 0.0) - stake))
+    payout = _fmt_amt(stake * payout_multiplier)
+    net_house_delta = _fmt_amt(stake - payout) # positive if player lost or <1x, negative if player won >1x
+
+    new_bal = _fmt_amt(float(pw[bal_col] or 0.0) + payout)
+    new_won = _fmt_amt(float(pw[won_col] or 0.0) + (payout if payout > stake else 0.0))
+
+    conn.execute(
+        f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {won_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+        (new_bal, new_lock, new_won, player_id)
+    )
+
+    tx_type = "bet_win_bot" if payout > stake else ("bet_partial_bot" if payout > 0 else "bet_loss_bot")
+    conn.execute(
+        '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+           VALUES (?, ?, ?, ?, ?, ?, ?)''',
+        (player_id, resource_type, tx_type, payout, new_bal, match_id, f"Bot {game_type} ({payout_multiplier}x)")
+    )
+
+    # Record net house profit/loss for real (non-demo) users
+    if not is_demo_account(player_id):
+        conn.execute(
+            f"UPDATE house_treasury SET {res_col} = {res_col} + ?, {bot_col} = {bot_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
+            (net_house_delta, net_house_delta)
+        )
+
+    winner_id = player_id if payout > stake else (-99 if payout == 0 else 0)
+    conn.execute(
+        '''UPDATE bet_matches SET status = 'finished', winner_id = ?, payout_amount = ?, house_fee = ?, finished_at = CURRENT_TIMESTAMP
+           WHERE id = ?''',
+        (winner_id, payout, max(0.0, net_house_delta), match_id)
+    )
+    return payout, new_bal
+
+def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float):
+    if is_demo_account(player_id):
+        if stake > settings.SUPPORTED_RESOURCES[resource_type]["max_bot_bet"]:
+            raise HTTPException(status_code=400, detail=f"Max bet for {resource_type} is {settings.SUPPORTED_RESOURCES[resource_type]['max_bot_bet']}.")
+        return
+    t = conn.execute("SELECT * FROM house_treasury WHERE id = 1").fetchone()
+    reserve = float(t[f"{resource_type}_reserve"] or 0.0) if t else 0.0
+    strict_reserve = get_system_setting("strict_bot_reserve", "0") == "1"
+    max_allowed = _compute_max_bot_bet(reserve, resource_type, strict_reserve)
+    if max_allowed <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Bot Treasury Pool is currently rebuilding for this resource! Play PvP Duels (1.80x) or try a lower stake."
+        )
+    if stake > max_allowed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Max Bot wager is currently {_fmt_amt(max_allowed)} {resource_type} (protects House Bankroll). Challenge a Player in PvP for unlimited stakes!"
+        )
+
+# ---------------------------------------------------------------------------
+# Deposit Management & Admin Verification
+# ---------------------------------------------------------------------------
+def create_deposit_request(telegram_id: int, resource_type: str, amount: float, tx_note: str = "") -> Dict[str, Any]:
+    if resource_type not in settings.SUPPORTED_RESOURCES:
+        raise HTTPException(status_code=400, detail="Resource must be 'pearls' or 'tickets'.")
+    amt = _fmt_amt(amount)
+    if amt <= 0 or amt > 1000000:
+        raise HTTPException(status_code=400, detail="Deposit amount must be between 1 and 1,000,000.")
+
+    dep_id = "DEP-" + str(uuid.uuid4())[:8].upper()
+    conn = get_db_connection()
+    try:
+        with conn:
+            ensure_wallet(conn, telegram_id)
+            conn.execute(
+                '''INSERT INTO deposit_requests (id, telegram_id, deposit_target_id, deposit_target_username, resource_type, amount, tx_note, status)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')''',
+                (dep_id, telegram_id, str(settings.DEPOSIT_ACCOUNT_ID), settings.DEPOSIT_ACCOUNT_USERNAME, resource_type, amt, (tx_note or "").strip()[:240])
+            )
+    finally:
+        conn.close()
+
+    return {
+        "success": True,
+        "deposit_id": dep_id,
+        "deposit_target_id": settings.DEPOSIT_ACCOUNT_ID,
+        "deposit_target_username": settings.DEPOSIT_ACCOUNT_USERNAME,
+        "resource_type": resource_type,
+        "amount": amt,
+        "status": "pending",
+        "message": f"Deposit {dep_id} logged! Send {amt} {settings.SUPPORTED_RESOURCES[resource_type]['name']} to {settings.DEPOSIT_ACCOUNT_USERNAME} (ID: {settings.DEPOSIT_ACCOUNT_ID}). Admins will verify & credit shortly."
+    }
+
+def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        with conn:
+            req = conn.execute("SELECT * FROM deposit_requests WHERE id = ?", (deposit_id,)).fetchone()
+            if not req:
+                raise HTTPException(status_code=404, detail="Deposit request not found.")
+            if req["status"] != "pending":
+                raise HTTPException(status_code=400, detail=f"Deposit {deposit_id} already {req['status']}.")
+
+            target_uid = req["telegram_id"]
+            res_type = req["resource_type"]
+            amt = _fmt_amt(req["amount"])
+
+            if not approve:
+                conn.execute(
+                    "UPDATE deposit_requests SET status = 'rejected', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (admin_id, deposit_id)
+                )
+                return {"success": True, "deposit_id": deposit_id, "status": "rejected", "telegram_id": target_uid, "resource_type": res_type, "amount": amt}
+
+            w = ensure_wallet(conn, target_uid)
+            bal_col = f"{res_type}_balance"
+            dep_col = f"total_{res_type}_deposited"
+            new_bal = _fmt_amt(float(w[bal_col] or 0.0) + amt)
+            new_dep = _fmt_amt(float(w[dep_col] or 0.0) + amt)
+
+            conn.execute(
+                f"UPDATE resource_wallets SET {bal_col} = ?, {dep_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                (new_bal, new_dep, target_uid)
+            )
+            conn.execute(
+                '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                   VALUES (?, ?, 'deposit', ?, ?, ?, ?)''',
+                (target_uid, res_type, amt, new_bal, deposit_id, f"Verified transfer to {settings.DEPOSIT_ACCOUNT_USERNAME}")
+            )
+            conn.execute(
+                "UPDATE deposit_requests SET status = 'credited', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (admin_id, deposit_id)
+            )
+            return {
+                "success": True,
+                "deposit_id": deposit_id,
+                "status": "credited",
+                "telegram_id": target_uid,
+                "resource_type": res_type,
+                "amount": amt,
+                "new_balance": new_bal
+            }
+    finally:
+        conn.close()
+
+def admin_credit_user_resource(target_uid: int, resource_type: str, amount: float, admin_id: int, note: str = "Admin Deposit Credit") -> Dict[str, Any]:
+    if resource_type not in settings.SUPPORTED_RESOURCES:
+        raise HTTPException(status_code=400, detail="Resource must be 'pearls' or 'tickets'.")
+    amt = _fmt_amt(amount)
+    conn = get_db_connection()
+    try:
+        with conn:
+            u = conn.execute("SELECT telegram_id FROM users WHERE telegram_id = ?", (target_uid,)).fetchone()
+            if not u:
+                from app.bot import register_user_if_new
+                register_user_if_new(target_uid, f"player_{target_uid}", f"Player_{target_uid}")
+            w = ensure_wallet(conn, target_uid)
+            bal_col = f"{resource_type}_balance"
+            dep_col = f"total_{resource_type}_deposited"
+            new_bal = max(0.0, _fmt_amt(float(w[bal_col] or 0.0) + amt))
+            new_dep = max(0.0, _fmt_amt(float(w[dep_col] or 0.0) + (amt if amt > 0 else 0)))
+            conn.execute(
+                f"UPDATE resource_wallets SET {bal_col} = ?, {dep_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                (new_bal, new_dep, target_uid)
+            )
+            conn.execute(
+                '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                   VALUES (?, ?, 'admin_credit', ?, ?, ?, ?)''',
+                (target_uid, resource_type, amt, new_bal, f"ADM-{admin_id}", note)
+            )
+            return {"success": True, "telegram_id": target_uid, "resource_type": resource_type, "amount": amt, "new_balance": new_bal}
+    finally:
+        conn.close()
+
+def get_house_treasury_stats() -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        t = conn.execute("SELECT * FROM house_treasury WHERE id = 1").fetchone()
+        pending_count = conn.execute("SELECT COUNT(*) as c FROM deposit_requests WHERE status = 'pending'").fetchone()["c"]
+        active_wagers = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE status IN ('waiting', 'active')").fetchone()["c"]
+        finished_wagers = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE status = 'finished'").fetchone()["c"]
+    finally:
+        conn.close()
+    t_dict = dict(t) if t else {}
+    return {
+        "pearls_reserve": _fmt_amt(t_dict.get("pearls_reserve", 0)),
+        "tickets_reserve": _fmt_amt(t_dict.get("tickets_reserve", 0)),
+        "pearls_rake_earned": _fmt_amt(t_dict.get("pearls_rake_earned", 0)),
+        "tickets_rake_earned": _fmt_amt(t_dict.get("tickets_rake_earned", 0)),
+        "pearls_bot_net": _fmt_amt(t_dict.get("pearls_bot_net", 0)),
+        "tickets_bot_net": _fmt_amt(t_dict.get("tickets_bot_net", 0)),
+        "pending_deposits_count": pending_count,
+        "active_wagers_count": active_wagers,
+        "finished_wagers_count": finished_wagers,
+        "deposit_account_id": settings.DEPOSIT_ACCOUNT_ID,
+        "deposit_account_username": settings.DEPOSIT_ACCOUNT_USERNAME,
+        "withdrawals_paused": is_withdrawals_paused(),
+    }
+
+# ---------------------------------------------------------------------------
+# Instant Bot Games (CSPRNG Server-Verified + House-Edge Protected)
+# ---------------------------------------------------------------------------
+def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, stake: float, payload: Dict[str, Any]) -> Dict[str, Any]:
+    _validate_resource_and_stake(resource_type, stake)
+    if game_type not in ("coinflip", "dice", "wheel", "crash", "rps"):
+        raise HTTPException(status_code=400, detail="Game uses interactive multi-step session.")
+
+    match_id = "BET-" + str(uuid.uuid4())[:10].upper()
+    conn = get_db_connection()
+    try:
+        with conn:
+            u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (player_id,)).fetchone()
+            pname = u["first_name"] if u and u["first_name"] else f"Player_{player_id}"
+            _check_bot_bet_cap(conn, player_id, resource_type, stake)
+            _lock_user_stake(conn, player_id, resource_type, stake, match_id, f"Bot {game_type}")
+
+            conn.execute(
+                '''INSERT INTO bet_matches (id, game_type, mode, resource_type, stake, p1_id, p1_name, p2_id, p2_name, status)
+                   VALUES (?, ?, 'bot', ?, ?, ?, ?, -99, '🤖 House Bot', 'active')''',
+                (match_id, game_type, resource_type, stake, player_id, pname)
+            )
+
+            outcome_detail = {}
+            mult = 0.0
+
+            if game_type == "coinflip":
+                choice = str(payload.get("choice", "heads")).lower()
+                if choice not in ("heads", "tails"):
+                    choice = "heads"
+                # 44% win chance -> 1.90x payout (83.6% RTP, +16.4% House Edge)
+                win = (secrets.randbelow(100) < 44)
+                landed = choice if win else ("tails" if choice == "heads" else "heads")
+                mult = 1.90 if win else 0.0
+                outcome_detail = {"choice": choice, "landed": landed, "won": win}
+
+            elif game_type == "dice":
+                direction = str(payload.get("direction", "high")).lower() # high (>56) or low (<45)
+                roll = secrets.randbelow(100) + 1
+                win = (roll > 56) if direction == "high" else (roll < 45)
+                mult = 1.90 if win else 0.0
+                outcome_detail = {"direction": direction, "roll": roll, "won": win, "target": "> 56" if direction == "high" else "< 45"}
+
+            elif game_type == "wheel":
+                segments = [0.0, 0.0, 0.4, 0.8, 1.1, 1.3, 1.5, 1.9]
+                idx = secrets.randbelow(len(segments))
+                mult = segments[idx]
+                outcome_detail = {"segments": segments, "landed_index": idx, "multiplier": mult, "won": mult > 1.0}
+
+            elif game_type == "crash":
+                target = float(payload.get("target", 1.50))
+                target = max(1.10, min(1.90, round(target, 2)))
+                # Provably-fair crash point with 12% house edge
+                r = secrets.randbelow(10000) / 10000.0
+                if secrets.randbelow(100) < 12:
+                    crash_point = 1.00
+                else:
+                    crash_point = min(25.0, max(1.01, round(0.88 / max(0.01, 1.0 - r), 2)))
+                win = crash_point >= target
+                mult = target if win else 0.0
+                outcome_detail = {"target": target, "crash_point": crash_point, "won": win}
+
+            elif game_type == "rps":
+                p_move = str(payload.get("move", "rock")).lower()
+                if p_move not in ("rock", "paper", "scissors"):
+                    p_move = "rock"
+                beats = {"rock": "scissors", "paper": "rock", "scissors": "paper"}
+                loses_to = {"rock": "paper", "paper": "scissors", "scissors": "rock"}
+                # 44% player win (1.90x), 56% bot win (0x) -> clean decisive outcome, 16.4% house edge
+                win = (secrets.randbelow(100) < 44)
+                bot_move = beats[p_move] if win else loses_to[p_move]
+                mult = 1.90 if win else 0.0
+                outcome_detail = {"player_move": p_move, "bot_move": bot_move, "won": win}
+
+            payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, game_type)
+            conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(outcome_detail), match_id))
+
+            return {
+                "success": True,
+                "match_id": match_id,
+                "game_type": game_type,
+                "mode": "bot",
+                "resource_type": resource_type,
+                "stake": _fmt_amt(stake),
+                "multiplier": mult,
+                "payout": payout,
+                "net_profit": _fmt_amt(payout - stake),
+                "new_balance": new_bal,
+                "outcome": outcome_detail
+            }
+    finally:
+        conn.close()
+
+# ---------------------------------------------------------------------------
+# Stateful Multi-Step Bot Games (Mines, Hi-Lo, Connect4, 2048 Sprint)
+# ---------------------------------------------------------------------------
+def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, stake: float) -> Dict[str, Any]:
+    _validate_resource_and_stake(resource_type, stake)
+    if game_type not in ("mines", "hilo", "connect4", "sprint2048", "ludo"):
+        raise HTTPException(status_code=400, detail="Unsupported stateful game.")
+
+    match_id = "BET-" + str(uuid.uuid4())[:10].upper()
+    conn = get_db_connection()
+    try:
+        with conn:
+            u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (player_id,)).fetchone()
+            pname = u["first_name"] if u and u["first_name"] else f"Player_{player_id}"
+            _check_bot_bet_cap(conn, player_id, resource_type, stake)
+            _lock_user_stake(conn, player_id, resource_type, stake, match_id, f"Bot {game_type}")
+
+            state = {}
+            if game_type == "mines":
+                # 25 tiles, 6 hidden mines -> cashout multipliers: 1 hit = 1.2x, 2 = 1.5x, 3 = 1.9x
+                mine_positions = random.sample(range(25), 6)
+                state = {"mines": mine_positions, "revealed": [], "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.20, 1.50, 1.90]}
+            elif game_type == "hilo":
+                card = secrets.randbelow(13) + 1
+                state = {"current_card": card, "hits": 0, "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.35, 1.90], "history": [card]}
+            elif game_type == "connect4":
+                board = [[0 for _ in range(7)] for _ in range(6)]
+                state = {"board": board, "turn": 1, "winner": 0}
+            elif game_type == "sprint2048":
+                board = _init_2048_board()
+                state = {"board": board, "score": 0, "moves": 0, "max_moves": 35, "target_score": 450}
+            elif game_type == "ludo":
+                from app.ludo_engine import create_ludo_game, fill_ludo_with_ai, start_ludo_game
+                lg = create_ludo_game(host_id=player_id, host_name=pname, num_players=2)
+                fill_ludo_with_ai(lg["id"])
+                start_ludo_game(lg["id"], player_id)
+                state = {"ludo_game_id": lg["id"], "ludo_game": lg}
+
+            conn.execute(
+                '''INSERT INTO bet_matches (id, game_type, mode, resource_type, stake, p1_id, p1_name, p2_id, p2_name, status, state_json)
+                   VALUES (?, ?, 'bot', ?, ?, ?, ?, -99, '🤖 House Bot', 'active', ?)''',
+                (match_id, game_type, resource_type, stake, player_id, pname, json.dumps(state))
+            )
+
+            return {
+                "success": True,
+                "match_id": match_id,
+                "game_type": game_type,
+                "mode": "bot",
+                "resource_type": resource_type,
+                "stake": _fmt_amt(stake),
+                "public_state": _sanitize_state_for_client(game_type, state)
+            }
+    finally:
+        conn.close()
+
+def _sanitize_state_for_client(game_type: str, state: dict, reveal_all: bool = False) -> dict:
+    if game_type == "mines":
+        out = {
+            "revealed": state.get("revealed", []),
+            "busted": state.get("busted", False),
+            "mult": state.get("mult", 1.0),
+            "hits": len(state.get("revealed", []))
+        }
+        if reveal_all or state.get("busted"):
+            out["mines"] = state.get("mines", [])
+        return out
+    return state
+
+def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = conn.execute("SELECT * FROM bet_matches WHERE id = ?", (match_id,)).fetchone()
+            if not row or row["status"] != "active" or row["mode"] != "bot":
+                raise HTTPException(status_code=404, detail="Active bot match not found.")
+            if row["p1_id"] != player_id:
+                raise HTTPException(status_code=403, detail="Not your match.")
+
+            game_type = row["game_type"]
+            resource_type = row["resource_type"]
+            stake = float(row["stake"])
+            state = json.loads(row["state_json"] or "{}")
+            act = str(payload.get("action", "")).lower()
+
+            if game_type == "mines":
+                if act == "cashout":
+                    hits = len(state["revealed"])
+                    if hits == 0:
+                        raise HTTPException(status_code=400, detail="Reveal at least 1 safe tile before cashing out.")
+                    mult = state["tier_mults"][min(hits, 3)]
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "mines")
+                    return {"success": True, "finished": True, "won": True, "multiplier": mult, "payout": payout, "new_balance": new_bal, "public_state": _sanitize_state_for_client("mines", state, True)}
+                tile = int(payload.get("tile", -1))
+                if tile < 0 or tile >= 25 or tile in state["revealed"]:
+                    raise HTTPException(status_code=400, detail="Invalid tile.")
+                if tile in state["mines"]:
+                    state["busted"] = True
+                    state["mult"] = 0.0
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 0.0, "mines")
+                    return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": _sanitize_state_for_client("mines", state, True)}
+                state["revealed"].append(tile)
+                hits = len(state["revealed"])
+                state["mult"] = state["tier_mults"][min(hits, 3)]
+                if hits >= 3:
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.90, "mines")
+                    return {"success": True, "finished": True, "won": True, "multiplier": 1.90, "payout": payout, "new_balance": new_bal, "public_state": _sanitize_state_for_client("mines", state, True)}
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                return {"success": True, "finished": False, "public_state": _sanitize_state_for_client("mines", state)}
+
+            elif game_type == "hilo":
+                if act == "cashout":
+                    if state["hits"] == 0:
+                        raise HTTPException(status_code=400, detail="Win at least 1 prediction before cashing out.")
+                    mult = state["tier_mults"][min(state["hits"], 2)]
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "hilo")
+                    return {"success": True, "finished": True, "won": True, "multiplier": mult, "payout": payout, "new_balance": new_bal, "public_state": state}
+                guess = str(payload.get("guess", "high")).lower()
+                next_card = secrets.randbelow(13) + 1
+                prev_card = state["current_card"]
+                state["history"].append(next_card)
+                state["current_card"] = next_card
+                correct = (next_card > prev_card) if guess == "high" else (next_card < prev_card)
+                if not correct:
+                    state["busted"] = True
+                    state["mult"] = 0.0
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 0.0, "hilo")
+                    return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": state}
+                state["hits"] += 1
+                state["mult"] = state["tier_mults"][min(state["hits"], 2)]
+                if state["hits"] >= 2:
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.90, "hilo")
+                    return {"success": True, "finished": True, "won": True, "multiplier": 1.90, "payout": payout, "new_balance": new_bal, "public_state": state}
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                return {"success": True, "finished": False, "public_state": state}
+
+            elif game_type == "connect4":
+                from app.arcade_engine import _drop_c4_piece, _check_c4_win, _get_c4_valid_cols
+                if act == "forfeit":
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 0.0, "connect4")
+                    return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": state}
+                col = int(payload.get("col", -1))
+                board = state["board"]
+                if col not in _get_c4_valid_cols(board):
+                    raise HTTPException(status_code=400, detail="Column is full or invalid.")
+                _drop_c4_piece(board, col, 1)
+                if _check_c4_win(board, 1):
+                    state["winner"] = 1
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.90, "connect4")
+                    return {"success": True, "finished": True, "won": True, "multiplier": 1.90, "payout": payout, "new_balance": new_bal, "public_state": state}
+                if not _get_c4_valid_cols(board):
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.0, "connect4")
+                    return {"success": True, "finished": True, "won": False, "tie": True, "multiplier": 1.0, "payout": payout, "new_balance": new_bal, "public_state": state}
+                # Smart AI reply
+                ai_col = _pick_smart_c4_ai_col(board)
+                _drop_c4_piece(board, ai_col, 2)
+                if _check_c4_win(board, 2):
+                    state["winner"] = 2
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 0.0, "connect4")
+                    return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": state}
+                if not _get_c4_valid_cols(board):
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.0, "connect4")
+                    return {"success": True, "finished": True, "won": False, "tie": True, "multiplier": 1.0, "payout": payout, "new_balance": new_bal, "public_state": state}
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                return {"success": True, "finished": False, "public_state": state}
+
+            elif game_type == "sprint2048":
+                if act == "finish":
+                    won = state["score"] >= state["target_score"]
+                    mult = 1.90 if won else 0.0
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "sprint2048")
+                    return {"success": True, "finished": True, "won": won, "multiplier": mult, "payout": payout, "new_balance": new_bal, "public_state": state}
+                direction = str(payload.get("direction", "")).lower()
+                if direction not in ("up", "down", "left", "right"):
+                    raise HTTPException(status_code=400, detail="Invalid 2048 move direction.")
+                moved, gained, new_board = _slide_2048_board(state["board"], direction)
+                if moved:
+                    state["board"] = new_board
+                    state["score"] += gained
+                    state["moves"] += 1
+                    _spawn_2048_tile(state["board"])
+                if state["score"] >= state["target_score"]:
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.90, "sprint2048")
+                    return {"success": True, "finished": True, "won": True, "multiplier": 1.90, "payout": payout, "new_balance": new_bal, "public_state": state}
+                if state["moves"] >= state["max_moves"] or not _has_2048_moves(state["board"]):
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 0.0, "sprint2048")
+                    return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": state}
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                return {"success": True, "finished": False, "public_state": state}
+
+            elif game_type == "ludo":
+                from app.ludo_engine import _ACTIVE_LUDO_GAMES, roll_ludo_dice, move_ludo_pawn, forfeit_or_exit_ludo_game
+                lg_id = state.get("ludo_game_id")
+                if lg_id and lg_id not in _ACTIVE_LUDO_GAMES and state.get("ludo_game"):
+                    _ACTIVE_LUDO_GAMES[lg_id] = state["ludo_game"]
+                lg = _ACTIVE_LUDO_GAMES.get(lg_id)
+                if not lg:
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.0, "ludo")
+                    return {"success": True, "finished": True, "won": False, "tie": True, "payout": payout, "new_balance": new_bal}
+                if act == "roll":
+                    roll_ludo_dice(lg_id, player_id)
+                elif act == "move":
+                    move_ludo_pawn(lg_id, player_id, int(payload.get("pawn_id", 0)))
+                elif act == "forfeit":
+                    forfeit_or_exit_ludo_game(lg_id, player_id)
+                lg = _ACTIVE_LUDO_GAMES.get(lg_id)
+                state["ludo_game"] = lg
+                state["ludo_snapshot"] = {
+                    "status": lg["status"],
+                    "turn_idx": lg["turn_idx"],
+                    "last_roll": lg["last_roll"],
+                    "awaiting_pawn_choice": lg["awaiting_pawn_choice"],
+                    "movable_pawns": lg["movable_pawns"],
+                    "players": lg["players"],
+                    "winners": lg.get("winners", []),
+                    "logs": lg.get("logs", [])[-6:]
+                }
+                if lg["status"] == "finished":
+                    winners = lg.get("winners", [])
+                    won = len(winners) > 0 and winners[0].get("id") == player_id
+                    mult = 1.90 if won else 0.0
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "ludo")
+                    return {"success": True, "finished": True, "won": won, "multiplier": mult, "payout": payout, "new_balance": new_bal, "public_state": state}
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                return {"success": True, "finished": False, "public_state": state}
+
+    finally:
+        conn.close()
+
+# ---------------------------------------------------------------------------
+# PvP Wager Room Lifecycle (1.80x Winner Payout • 10% House Rake)
+# ---------------------------------------------------------------------------
+def create_pvp_wager(p1_id: int, game_type: str, resource_type: str, stake: float, choice_payload: Dict[str, Any] = None) -> Dict[str, Any]:
+    if game_type not in BETTING_GAMES:
+        raise HTTPException(status_code=400, detail="Unknown game type.")
+    _validate_resource_and_stake(resource_type, stake)
+    choice_payload = choice_payload or {}
+
+    match_id = "PVP-" + str(uuid.uuid4())[:8].upper()
+    conn = get_db_connection()
+    try:
+        with conn:
+            u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (p1_id,)).fetchone()
+            p1_name = u["first_name"] if u and u["first_name"] else f"Player_{p1_id}"
+            _lock_user_stake(conn, p1_id, resource_type, stake, match_id, f"PvP Lobby {game_type}")
+
+            state: Dict[str, Any] = {"p1_choice": choice_payload}
+            if game_type == "connect4":
+                state = {"board": [[0 for _ in range(7)] for _ in range(6)], "turn": 1, "winner": 0}
+            elif game_type == "sprint2048":
+                board = _init_2048_board()
+                state = {"initial_board": board, "p1_board": [r[:] for r in board], "p2_board": [r[:] for r in board], "p1_score": 0, "p2_score": 0, "p1_moves": 0, "p2_moves": 0, "max_moves": 35, "p1_done": False, "p2_done": False}
+            elif game_type == "ludo":
+                from app.ludo_engine import create_ludo_game
+                lg = create_ludo_game(host_id=p1_id, host_name=p1_name, num_players=2)
+                state = {"ludo_game_id": lg["id"], "ludo_game": lg}
+
+            conn.execute(
+                '''INSERT INTO bet_matches (id, game_type, mode, resource_type, stake, p1_id, p1_name, status, state_json)
+                   VALUES (?, ?, 'pvp', ?, ?, ?, ?, 'waiting', ?)''',
+                (match_id, game_type, resource_type, stake, p1_id, p1_name, json.dumps(state))
+            )
+            return {
+                "success": True,
+                "match_id": match_id,
+                "game_type": game_type,
+                "resource_type": resource_type,
+                "stake": _fmt_amt(stake),
+                "potential_win": _fmt_amt(stake * settings.PVP_WIN_MULTIPLIER),
+                "status": "waiting"
+            }
+    finally:
+        conn.close()
+
+def cancel_pvp_wager(user_id: int, match_id: str) -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = conn.execute("SELECT * FROM bet_matches WHERE id = ?", (match_id,)).fetchone()
+            if not row or row["status"] != "waiting":
+                raise HTTPException(status_code=400, detail="Only waiting challenges can be cancelled.")
+            if row["p1_id"] != user_id:
+                raise HTTPException(status_code=403, detail="Only creator can cancel.")
+            res_type = row["resource_type"]
+            stake = float(row["stake"])
+            bal_col = f"{res_type}_balance"
+            lock_col = f"{res_type}_locked"
+            w = ensure_wallet(conn, user_id)
+            new_lock = max(0.0, _fmt_amt(float(w[lock_col] or 0.0) - stake))
+            new_bal = _fmt_amt(float(w[bal_col] or 0.0) + stake)
+            conn.execute(
+                f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                (new_bal, new_lock, user_id)
+            )
+            conn.execute(
+                '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                   VALUES (?, ?, 'bet_cancel_refund', ?, ?, ?, 'Cancelled open PvP duel')''',
+                (user_id, res_type, stake, new_bal, match_id)
+            )
+            conn.execute("UPDATE bet_matches SET status = 'cancelled', finished_at = CURRENT_TIMESTAMP WHERE id = ?", (match_id,))
+            return {"success": True, "refunded": stake, "new_balance": new_bal}
+    finally:
+        conn.close()
+
+def join_pvp_wager(p2_id: int, match_id: str, p2_payload: Dict[str, Any] = None) -> Dict[str, Any]:
+    p2_payload = p2_payload or {}
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = conn.execute("SELECT * FROM bet_matches WHERE id = ?", (match_id,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Match not found.")
+            if row["status"] != "waiting":
+                raise HTTPException(status_code=400, detail="Match already started or finished.")
+            if row["p1_id"] == p2_id:
+                raise HTTPException(status_code=400, detail="You cannot bet against yourself.")
+
+            game_type = row["game_type"]
+            res_type = row["resource_type"]
+            stake = float(row["stake"])
+            p1_id = row["p1_id"]
+            u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (p2_id,)).fetchone()
+            p2_name = u["first_name"] if u and u["first_name"] else f"Player_{p2_id}"
+
+            _lock_user_stake(conn, p2_id, res_type, stake, match_id, f"Joined PvP {game_type}")
+            conn.execute("UPDATE bet_matches SET p2_id = ?, p2_name = ?, status = 'active' WHERE id = ?", (p2_id, p2_name, match_id))
+            updated = dict(conn.execute("SELECT * FROM bet_matches WHERE id = ?", (match_id,)).fetchone())
+            state = json.loads(updated["state_json"] or "{}")
+
+            # Instant resolution PvP games resolve immediately on Join!
+            if game_type in ("coinflip", "dice", "wheel", "crash", "hilo", "rps", "mines"):
+                winner_id, result_state = _resolve_instant_pvp(game_type, p1_id, p2_id, state, p2_payload)
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(result_state), match_id))
+                payout, house_fee = _release_and_settle_pvp(conn, updated, winner_id)
+                return {
+                    "success": True,
+                    "finished": True,
+                    "match_id": match_id,
+                    "game_type": game_type,
+                    "winner_id": winner_id,
+                    "winner_name": row["p1_name"] if winner_id == p1_id else (p2_name if winner_id == p2_id else "Draw"),
+                    "payout": payout,
+                    "house_fee": house_fee,
+                    "result": result_state
+                }
+
+            elif game_type == "ludo":
+                from app.ludo_engine import _ACTIVE_LUDO_GAMES, join_ludo_game, start_ludo_game
+                lg_id = state.get("ludo_game_id")
+                if lg_id and lg_id not in _ACTIVE_LUDO_GAMES and state.get("ludo_game"):
+                    _ACTIVE_LUDO_GAMES[lg_id] = state["ludo_game"]
+                join_ludo_game(lg_id, p2_id, p2_name)
+                start_ludo_game(lg_id, p1_id)
+                lg = _ACTIVE_LUDO_GAMES.get(lg_id)
+                if lg:
+                    state["ludo_game"] = lg
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+
+            return {"success": True, "finished": False, "match_id": match_id, "game_type": game_type, "status": "active"}
+    finally:
+        conn.close()
+
+def _resolve_instant_pvp(game_type: str, p1_id: int, p2_id: int, state: dict, p2_payload: dict) -> Tuple[int, dict]:
+    p1_choice = state.get("p1_choice", {})
+    if game_type == "coinflip":
+        p1_side = str(p1_choice.get("choice", "heads")).lower()
+        p2_side = "tails" if p1_side == "heads" else "heads"
+        landed = "heads" if secrets.randbelow(2) == 0 else "tails"
+        winner = p1_id if landed == p1_side else p2_id
+        return winner, {"p1_side": p1_side, "p2_side": p2_side, "landed": landed}
+
+    elif game_type == "dice":
+        r1 = secrets.randbelow(100) + 1
+        r2 = secrets.randbelow(100) + 1
+        while r1 == r2:
+            r2 = secrets.randbelow(100) + 1
+        winner = p1_id if r1 > r2 else p2_id
+        return winner, {"p1_roll": r1, "p2_roll": r2}
+
+    elif game_type == "wheel":
+        segments = [0.4, 0.8, 1.1, 1.3, 1.5, 1.9, 2.5, 5.0]
+        s1 = segments[secrets.randbelow(len(segments))]
+        s2 = segments[secrets.randbelow(len(segments))]
+        while s1 == s2:
+            s2 = segments[secrets.randbelow(len(segments))]
+        winner = p1_id if s1 > s2 else p2_id
+        return winner, {"p1_spin": s1, "p2_spin": s2}
+
+    elif game_type == "crash":
+        t1 = max(1.10, min(10.0, float(p1_choice.get("target", 1.50))))
+        t2 = max(1.10, min(10.0, float(p2_payload.get("target", 1.50))))
+        r = secrets.randbelow(10000) / 10000.0
+        crash_pt = min(15.0, max(1.05, round(0.95 / max(0.01, 1.0 - r), 2)))
+        p1_ok = crash_pt >= t1
+        p2_ok = crash_pt >= t2
+        if p1_ok and not p2_ok:
+            winner = p1_id
+        elif p2_ok and not p1_ok:
+            winner = p2_id
+        elif p1_ok and p2_ok:
+            winner = p1_id if t1 > t2 else (p2_id if t2 > t1 else 0)
+        else:
+            winner = 0 # both busted -> draw refund
+        return winner, {"p1_target": t1, "p2_target": t2, "crash_point": crash_pt}
+
+    elif game_type == "hilo":
+        c1 = secrets.randbelow(13) + 1
+        c2 = secrets.randbelow(13) + 1
+        while c1 == c2:
+            c2 = secrets.randbelow(13) + 1
+        winner = p1_id if c1 > c2 else p2_id
+        return winner, {"p1_card": c1, "p2_card": c2}
+
+    elif game_type == "rps":
+        m1 = str(p1_choice.get("move", "rock")).lower()
+        m2 = str(p2_payload.get("move", "paper")).lower()
+        beats = {"rock": "scissors", "paper": "rock", "scissors": "paper"}
+        if m1 == m2:
+            winner = 0 # draw -> 100% refund
+        elif beats.get(m1) == m2:
+            winner = p1_id
+        else:
+            winner = p2_id
+        return winner, {"p1_move": m1, "p2_move": m2}
+
+    elif game_type == "mines":
+        # Both pick a tile 0..24; whoever avoids more mines in 3 quick auto-picks vs hidden mines
+        mines = set(random.sample(range(25), 5))
+        t1 = int(p1_choice.get("tile", secrets.randbelow(25))) % 25
+        t2 = int(p2_payload.get("tile", secrets.randbelow(25))) % 25
+        hit1 = t1 in mines
+        hit2 = t2 in mines
+        if not hit1 and hit2:
+            winner = p1_id
+        elif not hit2 and hit1:
+            winner = p2_id
+        else:
+            winner = 0
+        return winner, {"mines": list(mines), "p1_tile": t1, "p2_tile": t2, "p1_bombed": hit1, "p2_bombed": hit2}
+
+    return 0, {}
+
+def action_pvp_live_game(user_id: int, match_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Handles live turn-based PvP moves for Connect 4, Ludo, and 2048 Sprint."""
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = conn.execute("SELECT * FROM bet_matches WHERE id = ?", (match_id,)).fetchone()
+            if not row or row["status"] != "active" or row["mode"] != "pvp":
+                raise HTTPException(status_code=404, detail="Active PvP match not found.")
+            if user_id not in (row["p1_id"], row["p2_id"]):
+                raise HTTPException(status_code=403, detail="Spectators cannot move.")
+
+            game_type = row["game_type"]
+            state = json.loads(row["state_json"] or "{}")
+            act = str(payload.get("action", "")).lower()
+            match_dict = dict(row)
+
+            if act == "forfeit":
+                winner_id = row["p2_id"] if user_id == row["p1_id"] else row["p1_id"]
+                payout, fee = _release_and_settle_pvp(conn, match_dict, winner_id)
+                return {"success": True, "finished": True, "winner_id": winner_id, "payout": payout}
+
+            if game_type == "connect4":
+                from app.arcade_engine import _drop_c4_piece, _check_c4_win, _get_c4_valid_cols
+                p_num = 1 if user_id == row["p1_id"] else 2
+                if state["turn"] != p_num:
+                    raise HTTPException(status_code=400, detail="Wait for opponent's turn.")
+                col = int(payload.get("col", -1))
+                board = state["board"]
+                if col not in _get_c4_valid_cols(board):
+                    raise HTTPException(status_code=400, detail="Column is full.")
+                _drop_c4_piece(board, col, p_num)
+                if _check_c4_win(board, p_num):
+                    state["winner"] = p_num
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                    payout, _ = _release_and_settle_pvp(conn, match_dict, user_id)
+                    return {"success": True, "finished": True, "winner_id": user_id, "payout": payout, "state": state}
+                if not _get_c4_valid_cols(board):
+                    payout, _ = _release_and_settle_pvp(conn, match_dict, 0)
+                    return {"success": True, "finished": True, "winner_id": 0, "payout": payout, "state": state}
+                state["turn"] = 2 if p_num == 1 else 1
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                return {"success": True, "finished": False, "state": state}
+
+            elif game_type == "sprint2048":
+                is_p1 = (user_id == row["p1_id"])
+                b_key = "p1_board" if is_p1 else "p2_board"
+                s_key = "p1_score" if is_p1 else "p2_score"
+                m_key = "p1_moves" if is_p1 else "p2_moves"
+                d_key = "p1_done" if is_p1 else "p2_done"
+                if state[d_key]:
+                    raise HTTPException(status_code=400, detail="You already finished your 35 moves!")
+                direction = str(payload.get("direction", "")).lower()
+                moved, gained, new_b = _slide_2048_board(state[b_key], direction)
+                if moved:
+                    state[b_key] = new_b
+                    state[s_key] += gained
+                    state[m_key] += 1
+                    _spawn_2048_tile(state[b_key])
+                if state[m_key] >= state["max_moves"] or not _has_2048_moves(state[b_key]):
+                    state[d_key] = True
+
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                if state["p1_done"] and state["p2_done"]:
+                    w_id = row["p1_id"] if state["p1_score"] > state["p2_score"] else (row["p2_id"] if state["p2_score"] > state["p1_score"] else 0)
+                    payout, _ = _release_and_settle_pvp(conn, match_dict, w_id)
+                    return {"success": True, "finished": True, "winner_id": w_id, "payout": payout, "state": state}
+                return {"success": True, "finished": False, "state": state}
+
+            elif game_type == "ludo":
+                from app.ludo_engine import _ACTIVE_LUDO_GAMES, roll_ludo_dice, move_ludo_pawn
+                lg_id = state.get("ludo_game_id")
+                if lg_id and lg_id not in _ACTIVE_LUDO_GAMES and state.get("ludo_game"):
+                    _ACTIVE_LUDO_GAMES[lg_id] = state["ludo_game"]
+                if act == "roll":
+                    roll_ludo_dice(lg_id, user_id)
+                elif act == "move":
+                    move_ludo_pawn(lg_id, user_id, int(payload.get("pawn_id", 0)))
+                lg = _ACTIVE_LUDO_GAMES.get(lg_id)
+                if lg:
+                    state["ludo_game"] = lg
+                    state["ludo_snapshot"] = {
+                        "status": lg["status"],
+                        "turn_idx": lg["turn_idx"],
+                        "last_roll": lg["last_roll"],
+                        "awaiting_pawn_choice": lg["awaiting_pawn_choice"],
+                        "movable_pawns": lg["movable_pawns"],
+                        "players": lg["players"],
+                        "winners": lg.get("winners", []),
+                        "logs": lg.get("logs", [])[-6:]
+                    }
+                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                if lg and lg["status"] == "finished":
+                    winners = lg.get("winners", [])
+                    w_id = winners[0].get("id", 0) if winners else 0
+                    payout, _ = _release_and_settle_pvp(conn, match_dict, w_id)
+                    return {"success": True, "finished": True, "winner_id": w_id, "payout": payout, "state": state}
+                return {"success": True, "finished": False, "state": state}
+    finally:
+        conn.close()
+
+# ---------------------------------------------------------------------------
+# Helpers: Smart Connect4 AI & Server-Side 2048 Engine
+# ---------------------------------------------------------------------------
+def _pick_smart_c4_ai_col(board: list) -> int:
+    from app.arcade_engine import _drop_c4_piece, _check_c4_win, _get_c4_valid_cols
+    valid = _get_c4_valid_cols(board)
+    # 1. Immediate AI win
+    for c in valid:
+        b = [r[:] for r in board]
+        _drop_c4_piece(b, c, 2)
+        if _check_c4_win(b, 2):
+            return c
+    # 2. Immediate block
+    for c in valid:
+        b = [r[:] for r in board]
+        _drop_c4_piece(b, c, 1)
+        if _check_c4_win(b, 1):
+            return c
+    # 3. Prefer safe center columns that don't give player immediate win above
+    safe = []
+    for c in [3, 2, 4, 1, 5, 0, 6]:
+        if c not in valid:
+            continue
+        b = [r[:] for r in board]
+        r_idx = _drop_c4_piece(b, c, 2)
+        gives_win = False
+        if r_idx > 0:
+            b2 = [r[:] for r in b]
+            _drop_c4_piece(b2, c, 1)
+            if _check_c4_win(b2, 1):
+                gives_win = True
+        if not gives_win:
+            safe.append(c)
+    return safe[0] if safe else valid[0]
+
+def _spawn_2048_tile(board: list):
+    empty = [(r, c) for r in range(4) for c in range(4) if board[r][c] == 0]
+    if empty:
+        r, c = random.choice(empty)
+        board[r][c] = 4 if secrets.randbelow(10) == 0 else 2
+
+def _init_2048_board() -> list:
+    b = [[0] * 4 for _ in range(4)]
+    _spawn_2048_tile(b)
+    _spawn_2048_tile(b)
+    return b
+
+def _slide_row_left(row: list) -> Tuple[list, int]:
+    non_zero = [v for v in row if v != 0]
+    merged = []
+    gain = 0
+    i = 0
+    while i < len(non_zero):
+        if i + 1 < len(non_zero) and non_zero[i] == non_zero[i + 1]:
+            val = non_zero[i] * 2
+            merged.append(val)
+            gain += val
+            i += 2
+        else:
+            merged.append(non_zero[i])
+            i += 1
+    while len(merged) < 4:
+        merged.append(0)
+    return merged, gain
+
+def _slide_2048_board(board: list, direction: str) -> Tuple[bool, int, list]:
+    b = [r[:] for r in board]
+    total_gain = 0
+    if direction == "left":
+        nb = []
+        for r in range(4):
+            mr, g = _slide_row_left(b[r])
+            nb.append(mr)
+            total_gain += g
+    elif direction == "right":
+        nb = []
+        for r in range(4):
+            mr, g = _slide_row_left(b[r][::-1])
+            nb.append(mr[::-1])
+            total_gain += g
+    elif direction == "up":
+        nb = [[0]*4 for _ in range(4)]
+        for c in range(4):
+            col = [b[r][c] for r in range(4)]
+            mc, g = _slide_row_left(col)
+            total_gain += g
+            for r in range(4):
+                nb[r][c] = mc[r]
+    elif direction == "down":
+        nb = [[0]*4 for _ in range(4)]
+        for c in range(4):
+            col = [b[r][c] for r in range(3, -1, -1)]
+            mc, g = _slide_row_left(col)
+            mc = mc[::-1]
+            total_gain += g
+            for r in range(4):
+                nb[r][c] = mc[r]
+    else:
+        return False, 0, b
+    return (nb != b), total_gain, nb
+
+def _has_2048_moves(board: list) -> bool:
+    for r in range(4):
+        for c in range(4):
+            if board[r][c] == 0:
+                return True
+            if c + 1 < 4 and board[r][c] == board[r][c + 1]:
+                return True
+            if r + 1 < 4 and board[r][c] == board[r + 1][c]:
+                return True
+    return False
+
+# ---------------------------------------------------------------------------
+# Lobbies, Match Polling & Leaderboards
+# ---------------------------------------------------------------------------
+def get_bet_match_state(match_id: str, caller_id: int = 0) -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        row = conn.execute("SELECT * FROM bet_matches WHERE id = ?", (match_id,)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Match not found.")
+    m = dict(row)
+    state = json.loads(m.get("state_json") or "{}")
+    # Hide mines or secret choice while match is still waiting/active
+    if m["status"] == "waiting":
+        safe_state = {"waiting": True}
+    elif m["game_type"] == "mines" and m["status"] == "active":
+        safe_state = _sanitize_state_for_client("mines", state, False)
+    elif m["game_type"] == "ludo":
+        lg = state.get("ludo_game")
+        if lg:
+            safe_state = {
+                "ludo_snapshot": {
+                    "status": lg["status"],
+                    "turn_idx": lg["turn_idx"],
+                    "last_roll": lg["last_roll"],
+                    "awaiting_pawn_choice": lg["awaiting_pawn_choice"],
+                    "movable_pawns": lg["movable_pawns"],
+                    "players": lg["players"],
+                    "winners": lg.get("winners", []),
+                    "logs": lg.get("logs", [])[-6:]
+                }
+            }
+        else:
+            safe_state = state
+    else:
+        safe_state = state
+
+    my_role = "spectator"
+    if caller_id == m["p1_id"]:
+        my_role = "p1"
+    elif caller_id == m["p2_id"]:
+        my_role = "p2"
+
+    return {
+        "success": True,
+        "match_id": m["id"],
+        "game_type": m["game_type"],
+        "mode": m["mode"],
+        "resource_type": m["resource_type"],
+        "stake": _fmt_amt(m["stake"]),
+        "p1_id": m["p1_id"],
+        "p1_name": m["p1_name"],
+        "p2_id": m["p2_id"],
+        "p2_name": m["p2_name"],
+        "winner_id": m["winner_id"],
+        "payout_amount": _fmt_amt(m["payout_amount"]),
+        "status": m["status"],
+        "my_role": my_role,
+        "state": safe_state
+    }
+
+def get_open_pvp_lobbies() -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        waiting = conn.execute(
+            '''SELECT id, game_type, resource_type, stake, p1_id, p1_name, created_at
+               FROM bet_matches WHERE mode = 'pvp' AND status = 'waiting'
+               ORDER BY created_at DESC LIMIT 20'''
+        ).fetchall()
+        active = conn.execute(
+            '''SELECT id, game_type, resource_type, stake, p1_id, p1_name, p2_id, p2_name, created_at
+               FROM bet_matches WHERE mode = 'pvp' AND status = 'active'
+               ORDER BY created_at DESC LIMIT 15'''
+        ).fetchall()
+        recent_wins = conn.execute(
+            '''SELECT id, game_type, mode, resource_type, stake, winner_id, p1_id, p1_name, p2_name, payout_amount, finished_at
+               FROM bet_matches WHERE status = 'finished' AND payout_amount > stake
+               ORDER BY finished_at DESC LIMIT 12'''
+        ).fetchall()
+    finally:
+        conn.close()
+
+    wins_list = []
+    for r in recent_wins:
+        winner_name = r["p1_name"] if r["winner_id"] == r["p1_id"] else (r["p2_name"] or "Winner")
+        wins_list.append({
+            "match_id": r["id"],
+            "game_type": r["game_type"],
+            "game_name": BETTING_GAMES.get(r["game_type"], {}).get("name", r["game_type"]),
+            "mode": r["mode"],
+            "resource_type": r["resource_type"],
+            "winner_name": winner_name,
+            "payout": _fmt_amt(r["payout_amount"]),
+        })
+
+    return {
+        "success": True,
+        "open_challenges": [dict(w) for w in waiting],
+        "live_duels": [dict(a) for a in active],
+        "recent_wins": wins_list
+    }
+
+def get_bet_leaderboard() -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        top_pearls = conn.execute(
+            '''SELECT w.telegram_id, u.first_name, u.username, w.total_pearls_won as won, w.pearls_balance as bal
+               FROM resource_wallets w
+               JOIN users u ON u.telegram_id = w.telegram_id
+               WHERE w.telegram_id < 900000000 AND w.total_pearls_won > 0
+               ORDER BY w.total_pearls_won DESC LIMIT 10'''
+        ).fetchall()
+        top_tickets = conn.execute(
+            '''SELECT w.telegram_id, u.first_name, u.username, w.total_tickets_won as won, w.tickets_balance as bal
+               FROM resource_wallets w
+               JOIN users u ON u.telegram_id = w.telegram_id
+               WHERE w.telegram_id < 900000000 AND w.total_tickets_won > 0
+               ORDER BY w.total_tickets_won DESC LIMIT 10'''
+        ).fetchall()
+    finally:
+        conn.close()
+    return {
+        "success": True,
+        "top_pearls": [dict(r) for r in top_pearls],
+        "top_tickets": [dict(r) for r in top_tickets]
+    }

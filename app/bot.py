@@ -450,21 +450,13 @@ async def sync_telegram_bot_commands() -> bool:
     
     if theme == "arcade":
         commands = [
-            {"command": "start", "description": "Launch Arcade Arena & Mini-Apps"},
-            {"command": "play", "description": "Play Games (Ludo, C4, 2048, Wordle)"},
-            {"command": "arcade", "description": "Retro Arcade mini-games hub"},
-            {"command": "ludo", "description": "Play 2-8 Player Ludo (PvP & AI bots)"},
-            {"command": "c4", "description": "Connect 4 (Reply/DM/Group PvP or AI)"},
-            {"command": "game2048", "description": "2048 Satoshis crypto merge puzzle"},
-            {"command": "wordle", "description": "5-Letter Crypto Wordle game"},
-            {"command": "duel", "description": "Dice Duel (Roll against AI or challenge)"},
-            {"command": "rps", "description": "Rock-Paper-Scissors clash"},
-            {"command": "flip", "description": "Satoshi Coin Flip (Heads/Tails)"},
-            {"command": "mydata", "description": "View your gamer stats & tier rewards"},
-            {"command": "status", "description": "View community arcade sparks & wicks"},
-            {"command": "top", "description": "View leaderboard top champions"},
-            {"command": "tiers", "description": "View milestone rewards & badges"},
-            {"command": "help", "description": "Show Arcade game guide & rules"},
+            {"command": "start", "description": "Launch Ordinal Bet Arena & Vault"},
+            {"command": "bet", "description": "Open 10 Betting Games (PvP 1.8x & Bot 1.9x)"},
+            {"command": "wallet", "description": "View your Pearls & Tickets balance"},
+            {"command": "deposit", "description": "Deposit Pearls/Tickets via @OrdinaL_Finance"},
+            {"command": "withdraw", "description": "Check withdrawal status"},
+            {"command": "top", "description": "View top Bet Arena winners"},
+            {"command": "help", "description": "Show Bet Arena rules & commands"},
         ]
     elif theme == "christmas":
         commands = [
@@ -1097,10 +1089,12 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/adminstats", "/userstats", "/playerstats", "/eventstats", "/boost",
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
-            "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle"
+            "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
+            "/bet", "/wallet", "/balance", "/deposit", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
+            "/credit", "/approve", "/reject", "/housestats", "/setwithdraw",
             "/userinfo", "/user", "/setpoints", "/addpoints", "/add",
             "/setwicks", "/resetwicks", "/refillallwicks", "/resetallwicks",
             "/setgharana", "/bypassverify", "/unverify", "/setcaptcha",
@@ -1141,7 +1135,8 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/gifts", "/gift", "/clash", "/gharanaclash",
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-                "/setfestival", "/switchfestival", "/festival", "/festivals"
+                "/setfestival", "/switchfestival", "/festival", "/festivals",
+                "/bet", "/wallet", "/balance", "/deposit", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -1368,9 +1363,210 @@ async def handle_bot_message(message: Dict[str, Any]):
         return
     
     if text.startswith("/start"):
-        from app.festival_engine import render_welcome_for_current_festival
-        welcome_text, keyboard = render_welcome_for_current_festival(user, first_name, is_verified=True)
+        from app.betting_engine import get_user_wallet_summary
+        w = get_user_wallet_summary(user_id)
+        webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
+        safe_fname = html.escape(first_name or f"Player_{user_id}")
+        welcome_text = (
+            f"🎰 <b>Welcome to Ordinal Legacy — Bet Arena, {safe_fname}!</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"Stake your <b>🔮 Pearls</b> or <b>🎟 Tickets</b> across <b>10 Live Games</b>:\n"
+            f"• ⚔️ <b>Player vs Player (PvP)</b>: Win <b>1.80x</b> of your wager\n"
+            f"• 🤖 <b>Player vs House Bot</b>: Win <b>1.90x</b> return (+90% profit)\n\n"
+            f"💰 <b>Your Resource Vault</b>:\n"
+            f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (Locked: {w['pearls_locked']})\n"
+            f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (Locked: {w['tickets_locked']})\n\n"
+            f"📥 <b>Deposit Account</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
+            f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Open'}\n\n"
+            f"🎮 <i>Tap below to enter the 10-Game Betting Arena or manage deposits!</i>"
+        )
+        keyboard = {
+            "inline_keyboard": [
+                [{"text": "⚡ Open Bet Arena & Vault (Mini-App)", "web_app": {"url": webapp_url}}],
+                [
+                    {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
+                    {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
+                ],
+                [
+                    {"text": "📖 How to Play & Rules", "callback_data": f"cmd_bet_help:{user_id}"}
+                ]
+            ]
+        }
         await send_telegram_message(chat_id, welcome_text, keyboard)
+        return
+
+    elif text in ("/bet", "/arena"):
+        webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
+        await send_telegram_message(
+            chat_id,
+            "🎰 <b>ORDINAL BET ARENA (10 LIVE GAMES)</b>\n"
+            "• 🪙 Coinflip • 🎲 Dice • 💣 Mines • 🚀 Crash • 🎡 Wheel\n"
+            "• 🃏 Hi-Lo • ✊ RPS • 🔴 Connect 4 • ♟️ Ludo • ⚡ 2048 Sprint\n\n"
+            "⚔️ <b>PvP</b>: 1.80x Winner Payout • 🤖 <b>vs Bot</b>: 1.90x Profit",
+            {"inline_keyboard": [[{"text": "🚀 Launch 10-Game Bet Arena", "web_app": {"url": webapp_url}}]]}
+        )
+        return
+
+    elif text in ("/wallet", "/balance"):
+        from app.betting_engine import get_user_wallet_summary
+        w = get_user_wallet_summary(user_id)
+        webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
+        w_text = (
+            f"💰 <b>YOUR RESOURCE VAULT</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (In Bets: {w['pearls_locked']})\n"
+            f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (In Bets: {w['tickets_locked']})\n"
+            f"• 📥 <b>Total Deposited</b>: {w['total_pearls_deposited']} 🔮 | {w['total_tickets_deposited']} 🎟\n"
+            f"• 🏆 <b>Total Won</b>: {w['total_pearls_won']} 🔮 | {w['total_tickets_won']} 🎟\n\n"
+            f"🏦 <b>Deposit To</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
+            f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Active'}"
+        )
+        kb = {"inline_keyboard": [[{"text": "💰 Open Vault in Mini-App", "web_app": {"url": webapp_url}}]]}
+        await send_telegram_message(chat_id, w_text, kb)
+        return
+
+    elif text.startswith("/deposit"):
+        parts = text.split(maxsplit=3)
+        if len(parts) >= 3:
+            res_arg = parts[1].strip().lower()
+            amt_str = parts[2].strip()
+            note_arg = parts[3].strip() if len(parts) > 3 else ""
+            if res_arg not in ("pearls", "tickets"):
+                await send_telegram_message(chat_id, "❌ Invalid resource. Use `/deposit pearls <amount> [note]` or `/deposit tickets <amount> [note]`.")
+                return
+            try:
+                amt = float(amt_str)
+                from app.betting_engine import create_deposit_request
+                res = create_deposit_request(user_id, res_arg, amt, note_arg)
+                res_icon = settings.SUPPORTED_RESOURCES[res_arg]["icon"]
+                await send_telegram_message(chat_id, f"✅ {res['message']}")
+                admin_alert = (
+                    f"📥 <b>NEW DEPOSIT CLAIM ({res['deposit_id']})</b>\n\n"
+                    f"👤 Player: <b>{html.escape(first_name)}</b> (<code>{user_id}</code>)\n"
+                    f"💎 Resource: <b>{res_icon} {amt} {res_arg.title()}</b>\n"
+                    f"🏦 Target: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
+                    f"📝 Note: <code>{html.escape(note_arg or 'None')}</code>"
+                )
+                akb = {"inline_keyboard": [[{"text": f"✅ Approve +{amt} {res_icon}", "callback_data": f"dep_approve:{res['deposit_id']}"}, {"text": "❌ Reject", "callback_data": f"dep_reject:{res['deposit_id']}"}]]}
+                for adm in get_all_admin_ids():
+                    await send_telegram_message(adm, admin_alert, akb)
+                return
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ Error: {e}")
+                return
+
+        dep_msg = (
+            f"📥 <b>DEPOSIT RESOURCES TO PLAY</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"1️⃣ Send <b>🔮 Pearls</b> or <b>🎟 Tickets</b> to our official Deposit Account:\n"
+            f"• 🆔 Account ID: <code>{settings.DEPOSIT_ACCOUNT_ID}</code>\n"
+            f"• 👤 Username: {settings.DEPOSIT_ACCOUNT_USERNAME}\n\n"
+            f"2️⃣ Submit your deposit claim either in the Mini-App Vault or by typing:\n"
+            f"<code>/deposit pearls 500 your_username</code>\n"
+            f"<code>/deposit tickets 100 your_username</code>\n\n"
+            f"<i>Admins verify & credit your Vault balance shortly after receipt!</i>"
+        )
+        webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
+        await send_telegram_message(chat_id, dep_msg, {"inline_keyboard": [[{"text": "📥 Open Vault in Mini-App", "web_app": {"url": webapp_url}}]]})
+        return
+
+    elif text == "/withdraw":
+        from app.database import is_withdrawals_paused
+        if is_withdrawals_paused():
+            await send_telegram_message(
+                chat_id,
+                "⏸️ <b>Withdrawals Temporarily Paused</b>\n\n"
+                "Withdrawals are paused temporarily while Arena liquidity pools scale. "
+                "Deposits (to <code>8687313323</code> / @OrdinaL_Finance) and all 10 Live Betting games remain active, "
+                "and your winnings are permanently recorded in your Vault ledger."
+            )
+        else:
+            await send_telegram_message(chat_id, f"✅ Withdrawals are OPEN! Contact {settings.DEPOSIT_ACCOUNT_USERNAME} with your User ID `{user_id}` to settle.")
+        return
+
+    elif text.startswith("/credit"):
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        parts = text.split()
+        if len(parts) < 4:
+            await send_telegram_message(chat_id, "Usage: `/credit <telegram_id> <pearls|tickets> <amount>`")
+            return
+        try:
+            t_uid = int(parts[1])
+            r_type = parts[2].lower()
+            amt = float(parts[3])
+            from app.betting_engine import admin_credit_user_resource
+            res = admin_credit_user_resource(t_uid, r_type, amt, user_id, "Admin Direct Credit")
+            icon = settings.SUPPORTED_RESOURCES[r_type]["icon"]
+            await send_telegram_message(chat_id, f"✅ Credited <b>{amt} {icon} {r_type}</b> to <code>{t_uid}</code>. New balance: <code>{res['new_balance']} {icon}</code>")
+            try:
+                await send_telegram_message(t_uid, f"🎉 <b>Vault Credited!</b>\nAn admin verified your deposit: <b>+{amt} {icon} {r_type.title()}</b> added to your Bet Arena Vault!")
+            except Exception:
+                pass
+        except Exception as e:
+            await send_telegram_message(chat_id, f"❌ Error: {e}")
+        return
+
+    elif text.startswith(("/approve", "/reject")):
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        parts = text.split()
+        if len(parts) < 2:
+            await send_telegram_message(chat_id, "Usage: `/approve <DEP-XXXX>` or `/reject <DEP-XXXX>`")
+            return
+        dep_id = parts[1].strip().upper()
+        approve = text.startswith("/approve")
+        try:
+            from app.betting_engine import process_deposit_request
+            res = process_deposit_request(dep_id, user_id, approve)
+            icon = settings.SUPPORTED_RESOURCES[res["resource_type"]]["icon"]
+            if approve:
+                await send_telegram_message(chat_id, f"✅ Approved <b>{dep_id}</b>: +{res['amount']} {icon} credited to <code>{res['telegram_id']}</code> (Bal: {res['new_balance']}).")
+                try:
+                    await send_telegram_message(res["telegram_id"], f"✅ <b>Deposit {dep_id} Approved!</b>\n+{res['amount']} {icon} credited to your Vault! Balance: <code>{res['new_balance']} {icon}</code>")
+                except Exception:
+                    pass
+            else:
+                await send_telegram_message(chat_id, f"❌ Rejected deposit <b>{dep_id}</b>.")
+        except Exception as e:
+            await send_telegram_message(chat_id, f"❌ Error: {e}")
+        return
+
+    elif text == "/housestats":
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        from app.betting_engine import get_house_treasury_stats
+        s = get_house_treasury_stats()
+        msg = (
+            f"🏦 <b>HOUSE TREASURY & RISK REPORT</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• 🔮 <b>Pearls Reserve</b>: <code>{s['pearls_reserve']}</code>\n"
+            f"   └ PvP 10% Rake: +{s['pearls_rake_earned']} | Bot Net P/L: {s['pearls_bot_net']}\n"
+            f"• 🎟 <b>Tickets Reserve</b>: <code>{s['tickets_reserve']}</code>\n"
+            f"   └ PvP 10% Rake: +{s['tickets_rake_earned']} | Bot Net P/L: {s['tickets_bot_net']}\n\n"
+            f"• 📥 Pending Deposits: <b>{s['pending_deposits_count']}</b>\n"
+            f"• ⚔️ Active Wagers: <b>{s['active_wagers_count']}</b> | Finished: <b>{s['finished_wagers_count']}</b>\n"
+            f"• 🏦 Deposit Target: <code>{s['deposit_account_id']}</code> ({s['deposit_account_username']})\n"
+            f"• ⏸️ Withdrawals Paused: <b>{s['withdrawals_paused']}</b>"
+        )
+        await send_telegram_message(chat_id, msg)
+        return
+
+    elif text.startswith("/setwithdraw"):
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        parts = text.split()
+        if len(parts) < 2 or parts[1].lower() not in ("pause", "open"):
+            await send_telegram_message(chat_id, "Usage: `/setwithdraw pause` or `/setwithdraw open`")
+            return
+        from app.database import set_withdrawals_paused
+        paused = parts[1].lower() == "pause"
+        set_withdrawals_paused(paused)
+        await send_telegram_message(chat_id, f"✅ Withdrawals set to: <b>{'⏸️ PAUSED' if paused else '🟢 OPEN'}</b>.")
         return
 
     elif text == "/play":
@@ -2241,6 +2437,12 @@ async def handle_bot_message(message: Dict[str, Any]):
         admin_help = (
             f"👑 <b>ORDINAL LEGACY: ADMIN COMMAND CENTER</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🏦 <b>Betting Treasury & Deposits ({settings.DEPOSIT_ACCOUNT_USERNAME}):</b>\n"
+            f"• `/credit <id> <pearls|tickets> <amt>` — Credit user's resource balance\n"
+            f"• `/approve <DEP-XXXX>` — Approve & credit a pending deposit claim\n"
+            f"• `/reject <DEP-XXXX>` — Reject a deposit claim\n"
+            f"• `/housestats` — Inspect House Treasury reserves, PvP rake & Bot net P/L\n"
+            f"• `/setwithdraw <pause|open>` — Pause or open withdrawals\n\n"
             f"🎪 <b>Festival & Seasonal Theme Engine:</b>\n"
             f"• `/setfestival <arcade|diwali|christmas>` — Switch active festival & UI theme\n"
             f"• `/switchfestival` — Interactive festival switch panel with inline buttons\n"
@@ -3741,90 +3943,36 @@ async def handle_bot_message(message: Dict[str, Any]):
     elif text in ("/help", "/commands", "/menu"):
         from app.festival_engine import get_active_festival
         active_fest = get_active_festival()
-        if active_fest == "arcade":
-            help_text = (
-                f"👑 <b>ORDINAL LEGACY ARCADE: COMMAND GUIDE</b>\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"🕹️ <b>Arcade Mini-Games & Duels:</b>\n"
-                f"• `/ludo [2-8]` — Play 2 to 8 Player Ludo with AI bots or friends in chat\n"
-                f"• `/c4` or `/connect4` — Gravity Connect 4-in-a-Row vs AI or PvP\n"
-                f"• `/2048` — Slide and merge Satoshi blocks to 2048 & 4096\n"
-                f"• `/wordle` — Guess the 5-letter crypto/blockchain word in 6 tries\n"
-                f"• `/duel` or `/dice` — Quick dice roll showdown vs AI or group challenge\n"
-                f"• `/rps` — Elemental Clash (🔥 Fire, 💧 Water, 🌿 Earth)\n"
-                f"• `/flip` or `/coin` — Satoshi Coin Flip (🪙 Heads or 🌕 Tails)\n"
-                f"• `/arcade` or `/play` — Open interactive Retro Arcade launcher\n\n"
-                f"⚡ <b>Energy Stamina & Squad Recruitment:</b>\n"
-                f"• `/refill` — Claim daily Energy Booster charge (+5 Energy)\n"
-                f"• `/squad` or `/invite` — Get your squad referral link to recruit friends\n"
-                f"• `/gift` — Send 1 free daily Energy to your bonded Gaming Duo\n\n"
-                f"📊 <b>Account, Tiers & Leaderboards:</b>\n"
-                f"• `/mydata` — View your gamer stats, tier rank, energy, and perks\n"
-                f"• `/top` — View Top 10 champions on the live leaderboard\n"
-                f"• `/status` — View Arcade Power Core progression and milestones\n"
-                f"• `/tiers` — View Arcade Milestone Ladder (Rookie to Sovereign)\n"
-                f"• `/clans` — View clan standings and average member points\n"
-                f"• `/stats` — View global event metrics and active player stats\n"
-                f"• `/festival` — Check seasonal festival theme status\n"
-                f"• `/help` — Display this command menu"
-            )
-        elif active_fest == "christmas":
+        if active_fest == "christmas":
             help_text = (
                 f"🎄 <b>WINTER WONDERLAND: COMMAND GUIDE</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"❄️ <b>Winter Mini-Games & Duels:</b>\n"
-                f"• `/ludo` — 2 to 8 Player Ludo arena\n"
-                f"• `/c4` — Connect 4 snow showdown\n"
-                f"• `/2048` — Combine crypto blocks\n"
-                f"• `/wordle` — Holiday wordle puzzle\n"
-                f"• `/duel` — Snowball dice duel\n"
-                f"• `/rps` — Frost elemental clash\n"
-                f"• `/play` — Holiday wonderland game hub\n\n"
-                f"🎁 <b>Holiday Gifts & Friends:</b>\n"
+                f"• `/bet` — Bet Arena • `/ludo` • `/c4` • `/2048` • `/wordle`\n"
                 f"• `/refill` or `/shubh` — Claim Santa's daily gift (+5 Snow Energy)\n"
-                f"• `/gift` — Send 1 free daily energy to your holiday partner\n"
-                f"• `/squad` or `/shagun` — Invite friends to decorate the Christmas tree\n\n"
-                f"📊 <b>Stats & Tiers:</b>\n"
-                f"• `/mydata` — View your holiday dossier & rewards\n"
-                f"• `/top` — Top winter champions leaderboard\n"
-                f"• `/status` — Christmas tree progress\n"
-                f"• `/tiers` — Holiday rewards ladder\n"
-                f"• `/festival` — Festival switcher\n"
-                f"• `/help` — Display this command menu"
+                f"• `/gift` • `/mydata` • `/top` • `/status` • `/tiers` • `/festival`"
+            )
+        elif active_fest == "diwali":
+            help_text = (
+                f"🪔 <b>MAHA DEEPOTSAV: COMMAND GUIDE</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                f"• `/play` — Play Chakri Whirl, Rangoli & Mithai (`/chakri`, `/rangoli`, `/mithai`)\n"
+                f"• `/status` — View Akhand Jyoti community sparks\n"
+                f"• `/shubh` • `/gift` • `/clash` • `/mydata` • `/top` • `/house` • `/boost` • `/tiers` • `/shagun` • `/festival`"
             )
         else:
             help_text = (
-                f"👑 <b>ORDINAL LEGACY EVENT BOT: COMMAND GUIDE</b>\n"
+                f"🎰 <b>ORDINAL LEGACY: BET ARENA COMMANDS</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"🕹️ <b>Arcade & Multiplayer Mini-Games:</b>\n"
-                f"• `/ludo [2-8]` — Play 2 to 8 Player Ludo with AI bots or friends in chat\n"
-                f"• `/c4` or `/connect4` — Play Gravity Connect 4-in-a-Row vs AI or PvP\n"
-                f"• `/2048` — Slide and merge Satoshi blocks to 2048 & 4096\n"
-                f"• `/wordle` — Guess the 5-letter crypto/blockchain word in 6 tries\n"
-                f"• `/duel` or `/dice` — Quick dice roll showdown vs AI or group challenge\n"
-                f"• `/rps` — Elemental Clash (🔥 Fire, 💧 Water, 🌿 Earth)\n"
-                f"• `/flip` or `/coin` — Satoshi Coin Flip (🪙 Heads or 🌕 Tails)\n"
-                f"• `/arcade` — View complete arcade arena & interactive shortcuts\n\n"
-                f"🎪 <b>Seasonal Festival Themes:</b>\n"
-                f"• `/festival` — Check active festival theme (Arcade, Diwali, Christmas)\n\n"
-                f"🪔 <b>Festive Mini-Games & Daily Perks:</b>\n"
-                f"• `/play` — Open festival games menu (in chat or Mini-App)\n"
-                f"• `/chakri` — Spin Chakri Whirl in chat (1 wick, 1–3 sparks)\n"
-                f"• `/rangoli` — Color Rangoli petals in chat (1 wick, 1–3 sparks)\n"
-                f"• `/mithai` — Feast on Mithai drop in chat (1 wick, 1–3 sparks)\n"
-                f"• `/shubh` — Claim daily Shubh Muhurat refill (+5 wicks)\n"
-                f"• `/gift` — Send 1 free daily Diya Wick to your companion\n"
-                f"• `/clash` — Participate in Gharana house clash\n\n"
-                f"📊 <b>Account, Tiers & Leaderboards:</b>\n"
-                f"• `/mydata` — View your points, tier rank, wicks, and unlocked rewards\n"
-                f"• `/top` — View Top 10 Lampbearers on the live leaderboard\n"
-                f"• `/status` — View Akhand Jyoti community sparks & stage progression\n"
-                f"• `/house` — View your Gharana house standing and average points\n"
-                f"• `/boost` — View rotating 2x Gharana Surge schedule and active house\n"
-                f"• `/tiers` — View milestone ladder & tier perks (Coins, Pearl, Ticket, Pet)\n"
-                f"• `/shagun` — Get your companion referral link to invite friends\n"
-                f"• `/stats` — View global event metrics and player statistics\n"
-                f"• `/help` — Display this command menu"
+                f"💰 <b>Vault, Deposits & Betting:</b>\n"
+                f"• `/bet` or `/arena` — Open the 10-Game Betting Mini-App\n"
+                f"• `/wallet` or `/balance` — Check your 🔮 Pearls & 🎟 Tickets balances\n"
+                f"• `/deposit [pearls|tickets] [amt] [note]` — Deposit via <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
+                f"• `/withdraw` — Check withdrawal status (Currently Paused)\n"
+                f"• `/top` — View top winners leaderboard\n\n"
+                f"🎮 <b>10 Betting Mini-Games (1.80x PvP • 1.90x Bot):</b>\n"
+                f"Coinflip, Dice, Cyber Mines, Satoshi Crash, Risk Wheel, Hi-Lo Cards, RPS, Connect 4, Ludo Cash, 2048 Sprint.\n\n"
+                f"• `/help` — Show this guide"
             )
         await send_telegram_message(chat_id, help_text)
         return
@@ -3890,6 +4038,40 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
     await answer_telegram_callback_query(callback_id)
 
     # 4. Route action
+    if action in ("dep_approve", "dep_reject"):
+        if not is_admin(user_id):
+            await answer_telegram_callback_query(callback_id, text="⛔ Admin privileges required.", show_alert=True)
+            return
+        dep_id = parts[1] if len(parts) > 1 else ""
+        approve = (action == "dep_approve")
+        try:
+            from app.betting_engine import process_deposit_request
+            res = process_deposit_request(dep_id, user_id, approve)
+            msg_id = callback_query.get("message", {}).get("message_id", 0)
+            icon = settings.SUPPORTED_RESOURCES[res["resource_type"]]["icon"]
+            status_txt = f"✅ <b>APPROVED {dep_id}</b>\nCredited +{res['amount']} {icon} to <code>{res['telegram_id']}</code> (New Bal: {res.get('new_balance')})" if approve else f"❌ <b>REJECTED {dep_id}</b>"
+            if msg_id:
+                await edit_telegram_message(chat_id, msg_id, status_txt)
+            if approve:
+                try:
+                    await send_telegram_message(res["telegram_id"], f"✅ <b>Deposit {dep_id} Approved!</b>\n+{res['amount']} {icon} added to your Bet Arena Vault! Balance: <code>{res['new_balance']} {icon}</code>")
+                except Exception:
+                    pass
+        except Exception as e:
+            await send_telegram_message(chat_id, f"⚠️ Deposit {dep_id}: {e}")
+        return
+
+    elif action in ("cmd_wallet", "cmd_deposit_info", "cmd_bet_help"):
+        if action == "cmd_wallet":
+            from app.betting_engine import get_user_wallet_summary
+            w = get_user_wallet_summary(user_id)
+            await send_telegram_message(chat_id, f"💰 <b>Vault</b>: {w['pearls_balance']} 🔮 Pearls | {w['tickets_balance']} 🎟 Tickets")
+        elif action == "cmd_deposit_info":
+            await send_telegram_message(chat_id, f"📥 Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 100 your_note</code>")
+        else:
+            await send_telegram_message(chat_id, "📖 <b>Betting Rules</b>:\n• ⚔️ <b>PvP</b>: Both stake X ➔ Winner gets <b>1.80x</b>!\n• 🤖 <b>vs Bot</b>: Winner gets <b>1.90x</b>!")
+        return
+
     if action == "switch_fest":
         if not is_admin(user_id):
             await answer_telegram_callback_query(callback_id, text="⛔ Admin privileges required.", show_alert=True)

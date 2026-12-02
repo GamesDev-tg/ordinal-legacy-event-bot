@@ -239,6 +239,84 @@ def init_postgres_db():
         );
         CREATE INDEX IF NOT EXISTS idx_group_events_type ON group_events (event_type, is_active);
 
+        -- Betting Arena: Wallets, Escrow Matches, House Treasury & Deposits
+        CREATE TABLE IF NOT EXISTS resource_wallets (
+            id SERIAL PRIMARY KEY,
+            telegram_id BIGINT UNIQUE NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            pearls_balance DOUBLE PRECISION DEFAULT 0 CHECK (pearls_balance >= 0),
+            tickets_balance DOUBLE PRECISION DEFAULT 0 CHECK (tickets_balance >= 0),
+            pearls_locked DOUBLE PRECISION DEFAULT 0 CHECK (pearls_locked >= 0),
+            tickets_locked DOUBLE PRECISION DEFAULT 0 CHECK (tickets_locked >= 0),
+            total_pearls_deposited DOUBLE PRECISION DEFAULT 0,
+            total_tickets_deposited DOUBLE PRECISION DEFAULT 0,
+            total_pearls_won DOUBLE PRECISION DEFAULT 0,
+            total_tickets_won DOUBLE PRECISION DEFAULT 0,
+            total_pearls_wagered DOUBLE PRECISION DEFAULT 0,
+            total_tickets_wagered DOUBLE PRECISION DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS house_treasury (
+            id INTEGER PRIMARY KEY DEFAULT 1,
+            pearls_reserve DOUBLE PRECISION DEFAULT 0,
+            tickets_reserve DOUBLE PRECISION DEFAULT 0,
+            pearls_rake_earned DOUBLE PRECISION DEFAULT 0,
+            tickets_rake_earned DOUBLE PRECISION DEFAULT 0,
+            pearls_bot_net DOUBLE PRECISION DEFAULT 0,
+            tickets_bot_net DOUBLE PRECISION DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CHECK (id = 1)
+        );
+
+        CREATE TABLE IF NOT EXISTS deposit_requests (
+            id TEXT PRIMARY KEY,
+            telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            deposit_target_id TEXT NOT NULL,
+            deposit_target_username TEXT NOT NULL,
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            amount DOUBLE PRECISION NOT NULL CHECK (amount > 0),
+            tx_note TEXT,
+            status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'credited', 'rejected')),
+            reviewed_by BIGINT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            reviewed_at TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_deposit_req_tg ON deposit_requests (telegram_id, status);
+
+        CREATE TABLE IF NOT EXISTS bet_matches (
+            id TEXT PRIMARY KEY,
+            game_type TEXT NOT NULL,
+            mode TEXT NOT NULL CHECK (mode IN ('pvp', 'bot')),
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            stake DOUBLE PRECISION NOT NULL CHECK (stake > 0),
+            p1_id BIGINT NOT NULL,
+            p1_name TEXT,
+            p2_id BIGINT,
+            p2_name TEXT,
+            winner_id BIGINT DEFAULT 0,
+            payout_amount DOUBLE PRECISION DEFAULT 0,
+            house_fee DOUBLE PRECISION DEFAULT 0,
+            status TEXT DEFAULT 'waiting' CHECK (status IN ('waiting', 'active', 'finished', 'cancelled')),
+            state_json TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            finished_at TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_bet_matches_status ON bet_matches (status, mode, game_type);
+        CREATE INDEX IF NOT EXISTS idx_bet_matches_p1 ON bet_matches (p1_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS wallet_ledger (
+            id SERIAL PRIMARY KEY,
+            telegram_id BIGINT NOT NULL,
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            tx_type TEXT NOT NULL,
+            amount DOUBLE PRECISION NOT NULL,
+            balance_after DOUBLE PRECISION NOT NULL,
+            ref_id TEXT,
+            note TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_wallet_ledger_tg ON wallet_ledger (telegram_id, created_at DESC);
+
         ALTER TABLE users ADD COLUMN IF NOT EXISTS shubh_refill_date TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS joined_groups INTEGER DEFAULT 0;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS wick_cooldown_seconds INTEGER DEFAULT 120;
@@ -270,6 +348,9 @@ def init_postgres_db():
                 "INSERT INTO community_state (id, total_sparks, target_sparks, current_stage) VALUES (1, 0, ?, 0)",
                 (settings.GLOBAL_MILESTONE_TARGET,)
             )
+        t_row = conn.execute("SELECT COUNT(*) as count FROM house_treasury").fetchone()
+        if t_row["count"] == 0:
+            conn.execute("INSERT INTO house_treasury (id) VALUES (1)")
     conn.close()
 
 def init_sqlite_db():
@@ -361,6 +442,83 @@ def init_sqlite_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         CREATE INDEX IF NOT EXISTS idx_group_events_type ON group_events (event_type, is_active);
+
+        CREATE TABLE IF NOT EXISTS resource_wallets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            telegram_id INTEGER UNIQUE NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            pearls_balance REAL DEFAULT 0 CHECK (pearls_balance >= 0),
+            tickets_balance REAL DEFAULT 0 CHECK (tickets_balance >= 0),
+            pearls_locked REAL DEFAULT 0 CHECK (pearls_locked >= 0),
+            tickets_locked REAL DEFAULT 0 CHECK (tickets_locked >= 0),
+            total_pearls_deposited REAL DEFAULT 0,
+            total_tickets_deposited REAL DEFAULT 0,
+            total_pearls_won REAL DEFAULT 0,
+            total_tickets_won REAL DEFAULT 0,
+            total_pearls_wagered REAL DEFAULT 0,
+            total_tickets_wagered REAL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS house_treasury (
+            id INTEGER PRIMARY KEY DEFAULT 1,
+            pearls_reserve REAL DEFAULT 0,
+            tickets_reserve REAL DEFAULT 0,
+            pearls_rake_earned REAL DEFAULT 0,
+            tickets_rake_earned REAL DEFAULT 0,
+            pearls_bot_net REAL DEFAULT 0,
+            tickets_bot_net REAL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CHECK (id = 1)
+        );
+
+        CREATE TABLE IF NOT EXISTS deposit_requests (
+            id TEXT PRIMARY KEY,
+            telegram_id INTEGER NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            deposit_target_id TEXT NOT NULL,
+            deposit_target_username TEXT NOT NULL,
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            amount REAL NOT NULL CHECK (amount > 0),
+            tx_note TEXT,
+            status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'credited', 'rejected')),
+            reviewed_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            reviewed_at TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_deposit_req_tg ON deposit_requests (telegram_id, status);
+
+        CREATE TABLE IF NOT EXISTS bet_matches (
+            id TEXT PRIMARY KEY,
+            game_type TEXT NOT NULL,
+            mode TEXT NOT NULL CHECK (mode IN ('pvp', 'bot')),
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            stake REAL NOT NULL CHECK (stake > 0),
+            p1_id INTEGER NOT NULL,
+            p1_name TEXT,
+            p2_id INTEGER,
+            p2_name TEXT,
+            winner_id INTEGER DEFAULT 0,
+            payout_amount REAL DEFAULT 0,
+            house_fee REAL DEFAULT 0,
+            status TEXT DEFAULT 'waiting' CHECK (status IN ('waiting', 'active', 'finished', 'cancelled')),
+            state_json TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            finished_at TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_bet_matches_status ON bet_matches (status, mode, game_type);
+        CREATE INDEX IF NOT EXISTS idx_bet_matches_p1 ON bet_matches (p1_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS wallet_ledger (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            telegram_id INTEGER NOT NULL,
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            tx_type TEXT NOT NULL,
+            amount REAL NOT NULL,
+            balance_after REAL NOT NULL,
+            ref_id TEXT,
+            note TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_wallet_ledger_tg ON wallet_ledger (telegram_id, created_at DESC);
         ''')
         
         row = conn.execute("SELECT COUNT(*) as count FROM community_state").fetchone()
@@ -369,6 +527,9 @@ def init_sqlite_db():
                 "INSERT INTO community_state (id, total_sparks, target_sparks, current_stage) VALUES (1, 0, ?, 0)",
                 (settings.GLOBAL_MILESTONE_TARGET,)
             )
+        t_row = conn.execute("SELECT COUNT(*) as count FROM house_treasury").fetchone()
+        if t_row["count"] == 0:
+            conn.execute("INSERT INTO house_treasury (id) VALUES (1)")
 
         # Ensure backward compatibility for existing SQLite databases
         try:
@@ -835,3 +996,10 @@ def purge_dummy_data() -> dict:
         users_count = conn.execute("SELECT COUNT(*) as c FROM users").fetchone()["c"]
     conn.close()
     return {"success": True, "remaining_users": users_count, "sparks": valid_sparks}
+
+def is_withdrawals_paused() -> bool:
+    val = get_system_setting("withdrawals_paused", "1" if settings.WITHDRAWALS_PAUSED else "0")
+    return val == "1"
+
+def set_withdrawals_paused(paused: bool):
+    set_system_setting("withdrawals_paused", "1" if paused else "0")

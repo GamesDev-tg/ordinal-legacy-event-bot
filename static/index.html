@@ -3,455 +3,240 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title id="app-page-title">Ordinal Legacy — Arcade Arena</title>
+    <title>Ordinal Legacy — Bet Arena & Vault</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="/static/css/style.css?v=arcade_v2.2">
+    <link rel="stylesheet" href="/static/css/betting.css?v=bet_v1.0">
 </head>
-<body class="theme-arcade">
+<body>
 
-    <header class="festival-header" id="festival-header">
-        <div class="brand-title" id="app-brand-title">
-            <span id="app-brand-icon">🕹️</span>
-            <span id="app-brand-text">ORDINAL ARCADE</span>
+    <header class="arena-header">
+        <div class="brand-box">
+            <span>⚡</span>
+            <span>ORDINAL BET ARENA</span>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-            <div id="web-user-chip" style="display:none; align-items:center; gap:4px; background:#1E293B; border:1px solid #334155; border-radius:16px; padding:4px 10px; font-size:0.75rem; color:#F59E0B; cursor:pointer;" onclick="logoutWebUser()" title="Logged in on Web. Tap to logout/switch">
-                <span>👤</span>
-                <span id="web-user-name">User</span>
-                <span style="color:#64748B; font-size:0.65rem; margin-left:2px;">✕</span>
+        <div class="wallet-chips">
+            <div class="wallet-chip" onclick="BetApp.switchTab('vault')" title="Pearls Balance">
+                <span>🔮</span>
+                <span id="hdr-pearls">0</span>
             </div>
-            <button id="audio-toggle-btn" style="background:transparent; border:none; font-size:1.2rem; cursor:pointer;">🔊</button>
-            <div class="stamina-badge" id="stamina-badge-btn" style="cursor:pointer;" title="Tap to refresh stamina">
-                <span id="stamina-icon">⚡</span>
-                <span id="user-wicks">10/10</span>
-                <span id="wick-regen-timer" style="font-size:0.7rem; color:#FDE047; margin-left:4px;"></span>
+            <div class="wallet-chip tickets" onclick="BetApp.switchTab('vault')" title="Tickets Balance">
+                <span>🎟</span>
+                <span id="hdr-tickets">0</span>
             </div>
+            <button class="deposit-quick-btn" onclick="BetApp.switchTab('vault')">+ DEPOSIT</button>
         </div>
     </header>
 
+    <div class="demo-strip" id="demo-strip" style="display:none;">
+        <span>🧪 <b>SANDBOX DEMO MODE</b> • Test all 10 games risk-free</span>
+        <a href="https://t.me/OrdinalLegacyEventBot" target="_blank" style="color:#38BDF8; font-weight:800; text-decoration:none;">Open in Bot ↗</a>
+    </div>
+
+    <!-- TAB 1: BET ARENA (10 GAMES + STAKING CONTROLS) -->
     <main id="tab-arena" class="tab-view">
-        <div class="akhand-diya-card" id="beacon-card">
-            <div class="diya-flame-icon" id="beacon-icon">🕹️</div>
-            <div id="stage-badge" class="stage-badge">Stage 0: Power Core Booting Up</div>
-            <div class="milestone-title" id="beacon-title">Arcade Power Core</div>
-            <div class="sparks-count" id="sparks-display">0 Sparks</div>
-            <div class="progress-track">
-                <div class="progress-fill" id="flame-progress"></div>
+        <div class="wager-control-card">
+            <div class="section-label" style="margin-bottom:8px;">
+                <span>1. Choose Resource & Mode</span>
+                <span style="color:#F59E0B; font-size:0.7rem;">10% PvP Rake • 1.90x Bot</span>
             </div>
-            <div class="progress-labels">
-                <span id="community-progress-label">Global Power Core</span>
-                <span id="progress-pct">0%</span>
-                <span id="beacon-target-label">200,000 Target</span>
+
+            <div class="toggle-row">
+                <button id="res-btn-pearls" class="seg-btn active-pearl" onclick="BetApp.selectResource('pearls')">🔮 PEARLS</button>
+                <button id="res-btn-tickets" class="seg-btn" onclick="BetApp.selectResource('tickets')">🎟 TICKETS</button>
+            </div>
+
+            <div class="toggle-row">
+                <button id="mode-btn-bot" class="seg-btn active-bot" onclick="BetApp.selectMode('bot')">🤖 vs House Bot (1.90x)</button>
+                <button id="mode-btn-pvp" class="seg-btn" onclick="BetApp.selectMode('pvp')">⚔️ vs Player (1.80x)</button>
+            </div>
+
+            <div class="stake-presets">
+                <button class="preset-pill" data-val="1" onclick="BetApp.setStake(1)">1</button>
+                <button class="preset-pill" data-val="5" onclick="BetApp.setStake(5)">5</button>
+                <button class="preset-pill active" data-val="10" onclick="BetApp.setStake(10)">10</button>
+                <button class="preset-pill" data-val="25" onclick="BetApp.setStake(25)">25</button>
+                <button class="preset-pill" data-val="50" onclick="BetApp.setStake(50)">50</button>
+                <button class="preset-pill" data-val="100" onclick="BetApp.setStake(100)">100</button>
+            </div>
+
+            <div class="stake-input-row">
+                <span style="font-size:0.8rem; color:#94A3B8; font-weight:700;">WAGER:</span>
+                <input type="number" id="stake-input" value="10" min="1" step="1" oninput="BetApp.updateWagerPreview()">
+                <span class="payout-preview" id="payout-preview-txt">Win: 19 🔮 (1.90x)</span>
             </div>
         </div>
 
-        <div class="gharana-boost-card" id="gharana-boost-card">
-            <div class="boost-left">
-                <span class="boost-icon" id="boost-gharana-icon">⚡</span>
-                <div>
-                    <div class="boost-title" id="boost-gharana-title">Clan Surge 2X Multiplier</div>
-                    <div class="boost-subtitle" id="boost-gharana-subtitle">10-minute rotating team bonus</div>
-                </div>
-            </div>
-            <div class="boost-right">
-                <div class="boost-multiplier-badge" id="boost-multiplier-badge">⚡ 2X ACTIVE</div>
-                <div class="boost-timer" id="boost-countdown-timer">--:--</div>
-            </div>
+        <div class="live-feed-bar">
+            <span class="live-dot"></span>
+            <span id="live-feed-text" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                Loading live arena activity...
+            </span>
         </div>
 
-        <div class="shubh-refill-card" id="shubh-card">
-            <div style="display:flex; align-items:center; gap:12px;">
-                <span id="shubh-icon" style="font-size:1.8rem;">⚡</span>
-                <div>
-                    <div style="font-weight:700; color:var(--gold); font-size:0.9rem;" id="shubh-refill-title">Daily Arcade Booster</div>
-                    <div style="font-size:0.75rem; color:#94A3B8;" id="shubh-status-txt">Daily +5 Energy Power-Up Charge</div>
-                </div>
-            </div>
-            <button class="play-action-btn" id="shubh-action-btn" onclick="claimShubhRefill()">CLAIM +5 ⚡</button>
+        <div class="section-label">
+            <span>2. Select Game (10 Wagering Games)</span>
+            <span style="color:#10B981; font-size:0.7rem;">Server Verified</span>
         </div>
 
-        <div class="user-profile-strip">
-            <div class="user-tag">
-                <span class="user-name" id="user-name">Arcade Challenger</span>
-                <span class="user-tier" id="user-tier-label">Arcade Rookie (Tier 0)</span>
-            </div>
-            <div class="user-score-box">
-                <div class="user-score-val" id="user-points">0 Pts</div>
-                <div style="font-size:0.7rem; color:#94A3B8;" id="user-gharana">Surya Clan</div>
-            </div>
-        </div>
-
-        <div class="companion-card" id="companion-container" style="display:none;"></div>
-
-        <!-- 🔴 LIVE MATCHES & SPECTATOR TICKER -->
-        <div id="live-matches-ticker" style="margin-bottom:14px; background:linear-gradient(135deg, rgba(239, 68, 68, 0.12) 0%, rgba(15, 23, 42, 0.9) 100%); border:1px solid rgba(239, 68, 68, 0.35); border-radius:var(--radius-md); padding:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <span class="live-pulse-dot"></span>
-                    <span style="font-weight:800; font-size:0.85rem; color:#F8FAFC; letter-spacing:0.5px;">🔴 LIVE GAMEPLAY ARENA</span>
-                </div>
-                <div style="display:flex; gap:6px; align-items:center;">
-                    <span id="live-matches-count" class="badge" style="background:#EF4444; color:#FFF; font-size:0.65rem; font-weight:800; padding:2px 8px; border-radius:12px;">0 LIVE</span>
-                    <button class="play-action-btn" style="padding:4px 10px; font-size:0.75rem; background:#3B82F6; border-color:#2563EB;" onclick="openLiveHubModal()">⚔️ PLAY LIVE</button>
-                </div>
-            </div>
-
-            <div id="live-feed-ticker-text" style="font-size:0.75rem; color:#CBD5E1; margin-bottom:8px; background:rgba(0,0,0,0.25); padding:6px 10px; border-radius:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ⚡ Welcome to the Live PvP & Spectator Arena!
-            </div>
-
-            <div id="live-matches-list" style="display:flex; flex-direction:column; gap:6px;">
-                <!-- Dynamically rendered live matches -->
-            </div>
-        </div>
-
-        <div class="section-heading" id="games-section-heading">
-            <span id="games-heading-title">Retro Arcade Games (1–3 Sparks)</span>
-            <span id="games-cost-badge" style="font-size:0.75rem; color:#F59E0B;">Cost: 1 Energy</span>
-        </div>
-
-        <div class="game-grid" id="game-grid">
-            <div class="game-card" data-game-id="4" onclick="launchMiniGame(4)" style="border:1px solid rgba(245, 158, 11, 0.3); background:linear-gradient(135deg, #131A26 0%, #1A2234 100%);">
-                <div class="game-icon-frame">🎲</div>
-                <div class="game-info">
-                    <div class="game-name" style="color:var(--gold);">Ludo Arena (2 to 8 Players)</div>
-                    <div class="game-desc">Radial multiplayer showdown • Pass & play or vs AI</div>
-                </div>
-                <button class="play-action-btn" style="background:#F59E0B; color:#0F172A; font-weight:800;">ROLL</button>
-            </div>
-
-            <div class="game-card" data-game-id="5" onclick="launchMiniGame(5)">
-                <div class="game-icon-frame">🔴</div>
-                <div class="game-info">
-                    <div class="game-name">Connect 4 (Gravity 4-in-a-Row)</div>
-                    <div class="game-desc">7x6 vertical chip drop battle vs AI • 1 to 3 sparks</div>
-                </div>
-                <button class="play-action-btn">PLAY</button>
-            </div>
-
-            <div class="game-card" data-game-id="6" onclick="launchMiniGame(6)">
-                <div class="game-icon-frame">⚡</div>
-                <div class="game-info">
-                    <div class="game-name">2048 Satoshis Merge</div>
-                    <div class="game-desc">Slide and combine crypto satoshis to 2048 & 4096</div>
-                </div>
-                <button class="play-action-btn">PLAY</button>
-            </div>
-
-            <div class="game-card" data-game-id="7" onclick="launchMiniGame(7)">
-                <div class="game-icon-frame">🔤</div>
-                <div class="game-info">
-                    <div class="game-name">Crypto Wordle Clash</div>
-                    <div class="game-desc">Guess 5-letter blockchain term in 6 tries</div>
-                </div>
-                <button class="play-action-btn">PLAY</button>
-            </div>
-
-            <div class="game-card" data-game-id="1" onclick="launchMiniGame(1)" style="display:none;">
-                <div class="game-icon-frame">🚀</div>
-                <div class="game-info">
-                    <div class="game-name">Chakri Whirl & Rocket</div>
-                    <div class="game-desc">Precision timing wheel • 1 to 3 sparks</div>
-                </div>
-                <button class="play-action-btn">PLAY</button>
-            </div>
-
-            <div class="game-card" data-game-id="2" onclick="launchMiniGame(2)" style="display:none;">
-                <div class="game-icon-frame">🌸</div>
-                <div class="game-info">
-                    <div class="game-name">Rangoli Color Symphony</div>
-                    <div class="game-desc">Sacred petal memory sequence • 1 to 3 sparks</div>
-                </div>
-                <button class="play-action-btn">PLAY</button>
-            </div>
-
-            <div class="game-card" data-game-id="3" onclick="launchMiniGame(3)" style="display:none;">
-                <div class="game-icon-frame">🍬</div>
-                <div class="game-info">
-                    <div class="game-name">Mithai Drop Catcher</div>
-                    <div class="game-desc">20s sweet catch & hazard dodge • 1 to 3 sparks</div>
-                </div>
-                <button class="play-action-btn">PLAY</button>
-            </div>
+        <div class="games-grid-10" id="games-grid-10">
+            <!-- Dynamically populated 10 game cards -->
         </div>
     </main>
 
-    <main id="tab-community" class="tab-view" style="display:none; padding:16px;">
-        <div class="section-heading" style="padding-left:4px;">
-            <span id="community-tab-title">Clan & House Leaderboards (Avg Points)</span>
+    <!-- TAB 2: LIVE PVP DUELS LOBBY -->
+    <main id="tab-duels" class="tab-view" style="display:none;">
+        <div class="section-label">
+            <span>⚔️ Open Player Challenges (1.80x Pot)</span>
+            <button class="btn-secondary" style="padding:4px 8px; font-size:0.7rem;" onclick="BetApp.refreshLobbies()">🔄 Refresh</button>
         </div>
-        <p style="font-size:0.8rem; color:#94A3B8; margin-bottom:14px; padding-left:4px;" id="community-tab-subtitle">
-            All 4 clans cooperate for the 200k Power Core while competing for the highest member average!
-        </p>
-        <div id="gharana-list"></div>
+        <div id="open-challenges-list">
+            <div style="font-size:0.8rem; color:#64748B;">Loading open PvP challenges...</div>
+        </div>
+
+        <div class="section-label" style="margin-top:16px;">
+            <span>📺 Active Live Duels</span>
+        </div>
+        <div id="active-duels-list">
+            <div style="font-size:0.78rem; color:#64748B;">No live multi-turn duels running right now.</div>
+        </div>
     </main>
 
-    <main id="tab-shagun" class="tab-view" style="display:none; padding:16px;">
-        <div class="akhand-diya-card" style="margin:0 0 16px 0;">
-            <div style="font-size:2.5rem;" id="shagun-tab-icon">🎁</div>
-            <div class="milestone-title" id="shagun-tab-title">Arcade Squad Invite</div>
-            <p style="font-size:0.82rem; color:#94A3B8; margin:8px 0 16px 0;" id="shagun-tab-subtitle">
-                Assemble your squad and dominate the arcade leaderboards!
+    <!-- TAB 3: VAULT (DEPOSIT TRACKING & PAUSED WITHDRAWAL) -->
+    <main id="tab-vault" class="tab-view" style="display:none;">
+        <div class="panel-card">
+            <div class="section-label" style="margin-bottom:10px;">
+                <span>💰 Your Resource Vault</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div style="background:#0B1120; border:1px solid rgba(168,85,247,0.35); border-radius:10px; padding:12px;">
+                    <div style="font-size:0.72rem; color:#94A3B8;">Available Pearls</div>
+                    <div style="font-size:1.3rem; font-weight:900; color:#E9D5FF;" id="vault-pearls-bal">0 🔮</div>
+                    <div style="font-size:0.68rem; color:#64748B;" id="vault-pearls-locked">0 locked</div>
+                </div>
+                <div style="background:#0B1120; border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:12px;">
+                    <div style="font-size:0.72rem; color:#94A3B8;">Available Tickets</div>
+                    <div style="font-size:1.3rem; font-weight:900; color:#FEF08A;" id="vault-tickets-bal">0 🎟</div>
+                    <div style="font-size:0.68rem; color:#64748B;" id="vault-tickets-locked">0 locked</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Deposit Section -->
+        <div class="panel-card" style="border-color:rgba(16,185,129,0.35);">
+            <div class="section-label" style="color:#34D399; margin-bottom:8px;">
+                <span>📥 Deposit Resources</span>
+                <span style="font-size:0.7rem;">ACTIVE</span>
+            </div>
+            <p style="font-size:0.78rem; color:#CBD5E1; line-height:1.4; margin-bottom:8px;">
+                Transfer <b>🔮 Pearls</b> or <b>🎟 Tickets</b> to our official Deposit Account ID below, then submit your claim to credit your Vault:
             </p>
-            <button class="play-action-btn" id="shagun-copy-btn" style="width:100%; padding:12px; margin-bottom:8px;" onclick="copyShagunLink()">
-                📋 COPY YOUR SQUAD LINK
-            </button>
-            <button class="share-tg-btn" id="shagun-share-btn" onclick="shareShagunOnTelegram()">
-                📲 SHARE SQUAD LINK ON TELEGRAM
-            </button>
+            <div class="copy-box">
+                <div>
+                    <div style="font-size:0.7rem; color:#94A3B8;">Official Deposit Account</div>
+                    <div style="font-weight:800; color:#38BDF8;">8687313323 • @OrdinaL_Finance</div>
+                </div>
+                <button class="btn-secondary" style="padding:5px 10px; font-size:0.72rem;" onclick="BetApp.copyDepositId()">📋 Copy ID</button>
+            </div>
+            <a href="https://t.me/OrdinaL_Finance" target="_blank" style="display:inline-block; margin:8px 0 12px 0; font-size:0.75rem; color:#38BDF8; text-decoration:none; font-weight:700;">
+                📲 Open @OrdinaL_Finance on Telegram ↗
+            </a>
+
+            <select id="dep-resource" class="form-field">
+                <option value="pearls">🔮 Pearls</option>
+                <option value="tickets">🎟 Tickets</option>
+            </select>
+            <input type="number" id="dep-amount" class="form-field" placeholder="Amount deposited (e.g. 500)" min="1">
+            <input type="text" id="dep-note" class="form-field" placeholder="Tx Reference / In-Game Sender Username">
+            <button class="btn-green" style="width:100%;" onclick="BetApp.submitDeposit()">📥 SUBMIT DEPOSIT FOR CREDIT</button>
         </div>
 
-        <div class="user-profile-strip" style="margin:0 0 12px 0;">
-            <div class="user-tag">
-                <span class="user-name">Referral Points Earned</span>
-                <span style="font-size:0.75rem; color:#94A3B8;">Max cap: 15 points</span>
+        <!-- Temporarily Paused Withdrawal Notice -->
+        <div class="paused-banner">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="font-weight:800; color:#FBBF24; font-size:0.86rem;">⏸️ Withdrawals Temporarily Paused</span>
+                <span style="background:rgba(245,158,11,0.2); color:#FDE68A; font-size:0.65rem; font-weight:800; padding:2px 8px; border-radius:10px;">PAUSED</span>
             </div>
-            <div class="user-score-box">
-                <span class="user-score-val" id="ref-points-count">0/15 Pts</span>
-            </div>
+            <p style="font-size:0.76rem; color:#CBD5E1; line-height:1.4; margin-bottom:10px;">
+                Withdrawals are paused temporarily while liquidity pools scale. Deposits and live betting remain active, and all winnings are permanently recorded in your ledger.
+            </p>
+            <button class="btn-secondary" style="width:100%; opacity:0.75;" onclick="BetApp.attemptWithdraw()">⏸️ Withdrawals Paused (Info)</button>
         </div>
 
-        <div class="user-profile-strip" style="margin:0 0 12px 0;">
-            <div class="user-tag">
-                <span class="user-name">Total Friends Invited</span>
-                <span style="font-size:0.75rem; color:#94A3B8;">Active contributors</span>
-            </div>
-            <div class="user-score-box">
-                <span class="user-score-val" id="total-refs-count">0 Friends</span>
-            </div>
+        <!-- Deposit Claims & Transaction History -->
+        <div class="panel-card">
+            <div class="section-label"><span>🧾 Deposit Claims</span></div>
+            <div id="deposit-history-list">Loading...</div>
         </div>
 
-        <div style="background:var(--bg-card); padding:16px; border-radius:var(--radius-md); font-size:0.8rem; color:#94A3B8; line-height:1.5;" id="shagun-rules-card">
-            <b style="color:var(--gold);">How It Works:</b><br>
-            • Your <b>first active friend</b> becomes your official <b>Gaming Duo</b>.<br>
-            • Duos can send each other <b>1 free Energy daily</b>.<br>
-            • Additional friends award <b>+1 point each</b> (minimum points) up to 15 points max.
+        <div class="panel-card">
+            <div class="section-label"><span>📒 Recent Wallet Ledger</span></div>
+            <div id="wallet-ledger-list">Loading...</div>
         </div>
     </main>
 
-    <main id="tab-tiers" class="tab-view" style="display:none; padding:16px;">
-        <div class="section-heading" style="padding-left:4px;">
-            <span>Individual Milestone Ladder</span>
+    <!-- TAB 4: LEADERBOARDS -->
+    <main id="tab-leaders" class="tab-view" style="display:none;">
+        <div class="panel-card">
+            <div class="section-label"><span>🔮 Top Pearls Winners</span></div>
+            <div id="top-pearls-list">Loading...</div>
         </div>
-        <div style="display:flex; flex-direction:column; gap:10px;" id="tier-ladder-container">
-            <div class="tier-item-card" data-tier="5">
-                <div class="user-tag">
-                    <span class="user-name">👑 Tier 5: Arcade Sovereign (5,000+ Pts)</span>
-                    <span style="font-size:0.75rem; color:#F59E0B;">All Rewards: 🪙 Coins + 🔮 Pearl + 🎟 Ticket + 🐾 Pet</span>
-                </div>
-                <span class="tier-status-pill" id="tier-pill-5">🔒</span>
-            </div>
-            <div class="tier-item-card" data-tier="4">
-                <div class="user-tag">
-                    <span class="user-name">💎 Tier 4: Cyber Grandmaster (4,000 Pts)</span>
-                    <span style="font-size:0.75rem; color:#F59E0B;">🐾 Pet</span>
-                </div>
-                <span class="tier-status-pill" id="tier-pill-4">🔒</span>
-            </div>
-            <div class="tier-item-card" data-tier="3">
-                <div class="user-tag">
-                    <span class="user-name">⚡ Tier 3: High Score Master (2,750 Pts)</span>
-                    <span style="font-size:0.75rem; color:#F59E0B;">🎟 Ticket</span>
-                </div>
-                <span class="tier-status-pill" id="tier-pill-3">🔒</span>
-            </div>
-            <div class="tier-item-card" data-tier="2">
-                <div class="user-tag">
-                    <span class="user-name">🎯 Tier 2: Combo Striker (1,500 Pts)</span>
-                    <span style="font-size:0.75rem; color:#F59E0B;">🔮 Pearl</span>
-                </div>
-                <span class="tier-status-pill" id="tier-pill-2">🔒</span>
-            </div>
-            <div class="tier-item-card" data-tier="1">
-                <div class="user-tag">
-                    <span class="user-name">🕹️ Tier 1: Pixel Warrior (500 Pts)</span>
-                    <span style="font-size:0.75rem; color:#F59E0B;">🪙 Coins</span>
-                </div>
-                <span class="tier-status-pill" id="tier-pill-1">🔒</span>
-            </div>
-            <div class="tier-item-card" data-tier="0">
-                <div class="user-tag">
-                    <span class="user-name">🌟 Tier 0: Arcade Rookie (0–499 Pts)</span>
-                    <span style="font-size:0.75rem; color:#94A3B8;">Welcome Badge • Initiation Completed</span>
-                </div>
-                <span class="tier-status-pill" id="tier-pill-0">✅</span>
-            </div>
+        <div class="panel-card">
+            <div class="section-label"><span>🎟 Top Tickets Winners</span></div>
+            <div id="top-tickets-list">Loading...</div>
         </div>
     </main>
 
+    <!-- Bottom Navigation -->
     <nav class="bottom-nav">
-        <div class="nav-item active" data-tab="arena">
-            <span class="nav-icon" id="nav-icon-arena">🕹️</span>
-            <span id="nav-text-arena">Arena</span>
+        <div class="nav-item active" data-tab="arena" onclick="BetApp.switchTab('arena')">
+            <span class="nav-icon">🎲</span>
+            <span>Bet Arena</span>
         </div>
-        <div class="nav-item" data-tab="community">
-            <span class="nav-icon" id="nav-icon-community">⚔️</span>
-            <span id="nav-text-community">Clans</span>
+        <div class="nav-item" data-tab="duels" onclick="BetApp.switchTab('duels')">
+            <span class="nav-icon">⚔️</span>
+            <span>Duels <span id="open-duels-badge" style="color:#EF4444;"></span></span>
         </div>
-        <div class="nav-item" data-tab="shagun">
-            <span class="nav-icon" id="nav-icon-shagun">🎁</span>
-            <span id="nav-text-shagun">Squad</span>
+        <div class="nav-item" data-tab="vault" onclick="BetApp.switchTab('vault')">
+            <span class="nav-icon">💰</span>
+            <span>Vault</span>
         </div>
-        <div class="nav-item" data-tab="tiers">
-            <span class="nav-icon" id="nav-icon-tiers">🏆</span>
-            <span id="nav-text-tiers">Tiers</span>
+        <div class="nav-item" data-tab="leaders" onclick="BetApp.switchTab('leaders')">
+            <span class="nav-icon">🏆</span>
+            <span>Winners</span>
         </div>
     </nav>
 
-    <div id="game-overlay" class="game-modal-overlay">
-        <div class="game-modal-header">
-            <div style="font-weight:700; color:var(--gold);" id="game-modal-title">Mini-Game Arena</div>
-            <div style="display:flex; align-items:center; gap:8px;">
-                <button id="header-exit-btn" onclick="confirmExitGame()" style="display:none; background:rgba(239, 68, 68, 0.25); border:1px solid #EF4444; color:#FCA5A5; border-radius:6px; font-size:0.75rem; font-weight:700; padding:6px 12px; cursor:pointer;">🚪 QUIT</button>
-                <button class="close-game-btn" onclick="confirmExitGame()">&times;</button>
+    <!-- Interactive Game Play Modal -->
+    <div id="bet-game-modal" class="modal-backdrop" onclick="BetApp.closeGameModal()">
+        <div class="game-play-box" onclick="event.stopPropagation()">
+            <div class="game-modal-top">
+                <div>
+                    <div id="bgm-title" style="font-weight:900; font-size:1rem; color:#F59E0B;">Game</div>
+                    <div id="bgm-subtitle" style="font-size:0.72rem; color:#94A3B8;">Stake</div>
+                </div>
+                <button class="btn-secondary" style="padding:4px 10px;" onclick="BetApp.closeGameModal()">✕</button>
             </div>
-        </div>
-        <div class="canvas-container">
-            <canvas id="game-canvas"></canvas>
-        </div>
-        <div style="padding:16px; background:#11141A; text-align:center;">
-            <button id="game-action-btn" class="play-action-btn" style="width:100%; padding:14px; font-size:1.1rem;" onclick="handleGameActionButton()">
-                IGNITE!
-            </button>
+            <div id="bgm-body"></div>
         </div>
     </div>
 
-    <!-- Celebration Modal -->
-    <div id="celebration-modal" class="celebration-modal" onclick="closeCelebrationModal()">
-        <div class="celebration-box" onclick="event.stopPropagation()">
-            <div style="font-size:3.5rem; margin-bottom:8px;">🎆</div>
-            <h2 id="celebration-title" style="color:var(--gold); margin-bottom:8px;">CONGRATULATIONS!</h2>
-            <p id="celebration-msg" style="color:#CBD5E1; font-size:0.9rem; margin-bottom:16px; line-height:1.4;"></p>
-            <button class="play-action-btn" id="celebration-btn" style="width:100%; padding:10px;" onclick="closeCelebrationModal()">LET'S GO! ⚡</button>
-        </div>
-    </div>
-
-    <!-- Security Captcha Verification Modal -->
-    <div id="captcha-modal" class="celebration-modal" style="display:none; z-index:99999;" onclick="event.stopPropagation()">
-        <div class="celebration-box" onclick="event.stopPropagation()" style="max-width:360px; text-align:center;">
-            <div style="font-size:3rem; margin-bottom:6px;" id="captcha-modal-icon">🛡️</div>
-            <h2 style="color:var(--gold); font-size:1.15rem; margin-bottom:4px; letter-spacing:0.5px;" id="captcha-modal-title">SECURITY VERIFICATION</h2>
-            <p style="color:#94A3B8; font-size:0.75rem; margin-bottom:12px;" id="captcha-modal-subtitle">Confirm human presence to continue games</p>
-            <div id="captcha-question-box" style="background:#0F172A; border:1px solid #334155; border-radius:10px; padding:12px; margin-bottom:14px; text-align:center; font-size:0.88rem; color:#F8FAFC; line-height:1.4;">
-                Loading challenge...
-            </div>
-            <div id="captcha-options-container" style="display:flex; flex-direction:column; gap:8px;">
-                <!-- Captcha option buttons rendered dynamically -->
-            </div>
-            <div id="captcha-status-msg" style="margin-top:10px; font-size:0.78rem; min-height:20px; font-weight:600;"></div>
-            <button class="play-action-btn" style="margin-top:12px; width:100%; padding:8px; background:#334155; font-size:0.8rem; border-color:#475569;" onclick="closeCaptchaModal()">
-                CLOSE
-            </button>
-        </div>
-    </div>
-
-    <!-- Web Browser Login Modal (Shown when opening outside Telegram WebApp) -->
-    <div id="web-login-modal" class="celebration-modal" style="display:none; z-index:99998;" onclick="event.stopPropagation()">
-        <div class="celebration-box" onclick="event.stopPropagation()" style="max-width:380px; text-align:center;">
-            <div style="font-size:3.5rem; margin-bottom:8px;">🕹️</div>
-            <h2 style="color:var(--gold); font-size:1.25rem; margin-bottom:6px;">WELCOME TO ARCADE ARENA</h2>
-            <p style="color:#94A3B8; font-size:0.82rem; margin-bottom:16px; line-height:1.4;">
-                Play instantly as a Guest or sync your Telegram profile across all devices!
+    <!-- Welcome / Guest Demo Modal (Outside Telegram) -->
+    <div id="welcome-modal" class="modal-backdrop" onclick="BetApp.startGuestMode()">
+        <div class="game-play-box" onclick="event.stopPropagation()" style="text-align:center; max-width:370px;">
+            <div style="font-size:3rem; margin-bottom:6px;">🎰</div>
+            <h2 style="color:#F59E0B; font-size:1.2rem; margin-bottom:6px;">ORDINAL BET ARENA</h2>
+            <p style="font-size:0.8rem; color:#94A3B8; margin-bottom:14px; line-height:1.4;">
+                Stake <b>🔮 Pearls</b> & <b>🎟 Tickets</b> across 10 live PvP (<b>1.80x</b>) and House Bot (<b>1.90x</b>) games!
             </p>
-            <button class="play-action-btn" id="guest-play-btn" style="width:100%; padding:12px; background:linear-gradient(135deg, #F59E0B 0%, #D97706 100%); color:#0F172A; font-weight:800; font-size:0.9rem; margin-bottom:14px; border:none; box-shadow:0 0 15px rgba(245, 158, 11, 0.4);" onclick="startGuestSession()">
-                🎮 PLAY DEMO AS GUEST (NO LOGIN REQUIRED)
+            <button class="btn-primary" style="margin-bottom:10px;" onclick="BetApp.startGuestMode()">
+                🧪 TRY DEMO WITH SANDBOX CREDITS
             </button>
-            <div style="font-size:0.75rem; color:#64748B; margin-bottom:12px;">— OR SYNC WITH TELEGRAM —</div>
-            <div id="telegram-widget-wrapper" style="min-height:45px; display:flex; justify-content:center; align-items:center; margin-bottom:12px;">
-                <!-- Telegram Login Widget injected here -->
-            </div>
-            <a href="https://t.me/OrdinalLegacyEventBot" target="_blank" class="play-action-btn" style="display:block; text-decoration:none; padding:10px; font-size:0.82rem; width:100%; margin-bottom:8px; background:#1E293B; border-color:#334155; color:#CBD5E1;">
-                📲 OPEN TELEGRAM BOT DIRECTLY
+            <a href="https://t.me/OrdinalLegacyEventBot" target="_blank" class="btn-secondary" style="display:block; text-decoration:none;">
+                📲 Open in @OrdinalLegacyEventBot
             </a>
-            <button class="play-action-btn" style="width:100%; padding:8px; background:transparent; font-size:0.75rem; border:none; color:#64748B;" onclick="startGuestSession()">
-                ✕ Dismiss & Explore as Guest
-            </button>
         </div>
     </div>
 
-    <!-- Live Arena Lobby & Mode Selection Modal -->
-    <div id="live-hub-modal" class="celebration-modal" style="display:none; z-index:99997;" onclick="event.stopPropagation()">
-        <div class="celebration-box" onclick="event.stopPropagation()" style="max-width:380px; text-align:center;">
-            <div style="font-size:3rem; margin-bottom:4px;">⚔️</div>
-            <h2 style="color:var(--gold); font-size:1.2rem; margin-bottom:4px;">LIVE MULTIPLAYER & SPECTATE</h2>
-            <p style="color:#94A3B8; font-size:0.8rem; margin-bottom:16px;">
-                Battle real human players in real-time or invite a friend!
-            </p>
-
-            <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
-                <button class="play-action-btn" style="padding:12px; background:linear-gradient(135deg, #EF4444 0%, #DC2626 100%); font-weight:800; border:none;" onclick="window.LiveEngine.quickMatch('c4')">
-                    🔴 Connect 4: Quick Match (1v1)
-                </button>
-                <button class="play-action-btn" style="padding:12px; background:linear-gradient(135deg, #3B82F6 0%, #2563EB 100%); font-weight:800; border:none;" onclick="window.LiveEngine.createLiveMatch('c4')">
-                    🔗 Connect 4: Create Private Room (Invite Friend)
-                </button>
-                <button class="play-action-btn" style="padding:12px; background:linear-gradient(135deg, #F59E0B 0%, #D97706 100%); color:#0F172A; font-weight:800; border:none;" onclick="window.LiveEngine.createLiveMatch('ludo')">
-                    🎲 Ludo Arena: Create Live Room (2–8P)
-                </button>
-            </div>
-
-            <button class="play-action-btn" style="width:100%; padding:8px; background:transparent; border:none; color:#64748B; font-size:0.8rem;" onclick="closeLiveHubModal()">
-                ✕ Close
-            </button>
-        </div>
-    </div>
-
-    <!-- Live Match Overlay / Canvas -->
-    <div id="live-room-overlay" class="game-modal-overlay">
-        <div class="game-modal-header">
-            <div style="display:flex; flex-direction:column;">
-                <div style="font-weight:700; color:var(--gold); font-size:0.95rem;" id="live-room-title">Live PvP Room</div>
-                <div id="live-role-badge" style="font-size:0.7rem; font-weight:700;"></div>
-            </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-                <button class="close-game-btn" onclick="window.LiveEngine.closeLiveRoom()">&times;</button>
-            </div>
-        </div>
-
-        <div id="live-status-banner" style="background:#0F172A; padding:8px; text-align:center; font-size:0.85rem; border-bottom:1px solid #1E293B;">
-            Loading match...
-        </div>
-
-        <!-- Room Share Link Bar -->
-        <div style="background:#131A26; padding:8px 12px; display:flex; gap:6px; align-items:center; border-bottom:1px solid #1E293B;">
-            <input type="text" id="live-share-link-input" readonly style="flex:1; background:#0F172A; border:1px solid #334155; border-radius:6px; color:#94A3B8; font-size:0.75rem; padding:6px 8px;">
-            <button class="play-action-btn" style="padding:6px 10px; font-size:0.75rem;" onclick="window.LiveEngine.copyRoomLink()">📋 Copy</button>
-            <button class="play-action-btn" id="live-tg-share-btn" style="padding:6px 10px; font-size:0.75rem; background:#38BDF8; color:#0F172A; font-weight:700;">📲 Invite</button>
-        </div>
-
-        <!-- Canvas and interactive board container -->
-        <div class="canvas-container" style="position:relative;">
-            <canvas id="live-game-canvas"></canvas>
-            <div id="live-cheers-container" class="live-cheers-container"></div>
-        </div>
-
-        <!-- Controls container for Ludo or additional turn actions -->
-        <div id="live-ludo-controls" style="display:none; padding:12px; background:#11141A; text-align:center;">
-        </div>
-
-        <!-- Spectator Floating Emoji Cheer Bar -->
-        <div style="padding:10px 16px; background:#0B0E14; display:flex; justify-content:space-between; align-items:center; border-top:1px solid #1E293B;">
-            <span style="font-size:0.75rem; color:#64748B;">Cheer:</span>
-            <div style="display:flex; gap:10px;">
-                <button class="cheer-emoji-btn" onclick="window.LiveEngine.sendCheer('🔥')">🔥</button>
-                <button class="cheer-emoji-btn" onclick="window.LiveEngine.sendCheer('👏')">👏</button>
-                <button class="cheer-emoji-btn" onclick="window.LiveEngine.sendCheer('💥')">💥</button>
-                <button class="cheer-emoji-btn" onclick="window.LiveEngine.sendCheer('👑')">👑</button>
-                <button class="cheer-emoji-btn" onclick="window.LiveEngine.sendCheer('🚀')">🚀</button>
-                <button class="cheer-emoji-btn" onclick="window.LiveEngine.sendCheer('❤️')">❤️</button>
-            </div>
-        </div>
-    </div>
-
-    <script src="/static/js/audio.js?v=arcade_v2.2"></script>
-    <script src="/static/js/chakri_game.js?v=arcade_v2.2"></script>
-    <script src="/static/js/rangoli_game.js?v=arcade_v2.2"></script>
-    <script src="/static/js/mithai_game.js?v=arcade_v2.2"></script>
-    <script src="/static/js/ludo_game.js?v=arcade_v2.2"></script>
-    <script src="/static/js/connect4_game.js?v=arcade_v2.2"></script>
-    <script src="/static/js/game_2048.js?v=arcade_v2.3"></script>
-    <script src="/static/js/wordle_game.js?v=arcade_v2.3"></script>
-    <script src="/static/js/live_engine.js?v=arcade_v2.3"></script>
-    <script src="/static/js/app.js?v=arcade_v2.3"></script>
+    <script src="/static/js/betting_app.js?v=bet_v1.0"></script>
 </body>
 </html>

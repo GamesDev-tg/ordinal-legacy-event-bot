@@ -47,6 +47,31 @@ class Settings:
 
     LOGS_CHAT_ID: str = os.getenv("LOGS_CHAT_ID", "").strip("'\" ")
     BACKUP_CHAT_ID: str = os.getenv("BACKUP_CHAT_ID", "").strip("'\" ")
+
+    # --- Betting Arena & Treasury Configuration ---
+    DEPOSIT_ACCOUNT_ID: int = int(os.getenv("DEPOSIT_ACCOUNT_ID", "8687313323"))
+    DEPOSIT_ACCOUNT_USERNAME: str = os.getenv("DEPOSIT_ACCOUNT_USERNAME", "@OrdinaL_Finance").strip("'\" ")
+    WITHDRAWALS_PAUSED: bool = os.getenv("WITHDRAWALS_PAUSED", "true").lower() in ("1", "true", "yes")
+    PVP_WIN_MULTIPLIER: float = 1.80   # Both bet B -> pot 2B -> winner gets 1.80*B (10% House Rake)
+    BOT_WIN_MULTIPLIER: float = 1.90   # Player bets B vs Bot -> winner gets 1.90*B (+90% profit)
+    SUPPORTED_RESOURCES = {
+        "pearls": {
+            "id": "pearls",
+            "name": "Pearls",
+            "icon": "🔮",
+            "min_bet": 1.0,
+            "max_bot_bet": 500.0,
+            "starter_demo": 150.0,
+        },
+        "tickets": {
+            "id": "tickets",
+            "name": "Tickets",
+            "icon": "🎟",
+            "min_bet": 1.0,
+            "max_bot_bet": 250.0,
+            "starter_demo": 75.0,
+        }
+    }
     
     TIER_THRESHOLDS = {
         0: 0,
