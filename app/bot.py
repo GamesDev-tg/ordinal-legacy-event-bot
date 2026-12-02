@@ -1400,14 +1400,87 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(chat_id, welcome_text, keyboard)
         return
 
-    elif text in ("/bet", "/arena"):
+    elif text.startswith(("/bet", "/arena")):
+        parts = text.split()
+        # Syntax:
+        # 1) /bet pvp <game> <pearls|tickets> <amount> [choice]
+        # 2) /bet <game> <pearls|tickets> <amount> [choice]
+        if len(parts) >= 5 and parts[1].lower() == "pvp":
+            g_id = parts[2].lower()
+            res_t = parts[3].lower()
+            try:
+                amt = float(parts[4])
+            except ValueError:
+                await send_telegram_message(chat_id, "❌ Invalid amount. Example: `/bet pvp dice pearls 10 h`")
+                return
+            extra = parts[5].lower() if len(parts) > 5 else ""
+            choice_payload = {}
+            if g_id == "coinflip": choice_payload = {"choice": extra or "heads"}
+            elif g_id == "dice": choice_payload = {"choice": extra or "high"}
+            elif g_id == "rps": choice_payload = {"move": extra or "rock"}
+            elif g_id == "crash": choice_payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
+            try:
+                from app.betting_engine import create_pvp_wager
+                res = create_pvp_wager(user_id, g_id, res_t, amt, choice_payload)
+                icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+                kb = {
+                    "inline_keyboard": [
+                        [{"text": f"⚔️ ACCEPT {amt} {icon} (Win {res['potential_win']} {icon})", "callback_data": f"pvp_accept_bet:{res['match_id']}"}],
+                        [{"text": "❌ Cancel & Refund", "callback_data": f"pvp_cancel_bet:{res['match_id']}:{user_id}"}]
+                    ]
+                }
+                await send_telegram_message(
+                    chat_id,
+                    f"⚔️ <b>OPEN PVP WAGER ({res['match_id']})</b>\n"
+                    f"• Host: <b>{html.escape(first_name)}</b>\n"
+                    f"• Game: <b>{g_id.upper()}</b>\n"
+                    f"• Stake: <b>{amt} {icon}</b> | Winner Takes: <b>{res['potential_win']} {icon} (1.80x)</b>\n\n"
+                    f"<i>Tap below to accept this wager!</i>",
+                    kb
+                )
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+            return
+
+        elif len(parts) >= 4 and parts[1].lower() in ("coinflip", "dice", "wheel", "crash", "rps"):
+            g_id = parts[1].lower()
+            res_t = parts[2].lower()
+            try:
+                amt = float(parts[3])
+            except ValueError:
+                await send_telegram_message(chat_id, "❌ Invalid amount. Example: `/bet dice pearls 10 h`")
+                return
+            extra = parts[4].lower() if len(parts) > 4 else ""
+            payload = {}
+            if g_id == "coinflip": payload = {"choice": extra or "heads"}
+            elif g_id == "dice": payload = {"choice": extra or "high"}
+            elif g_id == "rps": payload = {"move": extra or "rock"}
+            elif g_id == "crash": payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
+            try:
+                from app.betting_engine import play_instant_bot_bet
+                res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
+                icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+                won = res["payout"] > res["stake"]
+                await send_telegram_message(
+                    chat_id,
+                    f"{'🎉 <b>YOU WON!</b>' if won else '💥 <b>HOUSE WON</b>'} (<code>{g_id.upper()}</code>)\n"
+                    f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
+                    f"• Result: <code>{res['outcome']}</code>\n"
+                    f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
+                )
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+            return
+
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
         await send_telegram_message(
             chat_id,
-            "🎰 <b>ORDINAL BET ARENA (10 LIVE GAMES)</b>\n"
-            "• 🪙 Coinflip • 🎲 Dice • 💣 Mines • 🚀 Crash • 🎡 Wheel\n"
-            "• 🃏 Hi-Lo • ✊ RPS • 🔴 Connect 4 • ♟️ Ludo • ⚡ 2048 Sprint\n\n"
-            "⚔️ <b>PvP</b>: 1.80x Winner Payout • 🤖 <b>vs Bot</b>: 1.90x Profit",
+            "🎰 <b>ORDINAL BET ARENA (10 LIVE GAMES)</b>\n\n"
+            "<b>Play directly in chat:</b>\n"
+            "• <code>/bet dice pearls 10 h</code> (1d6 High/Low/Odd/Even)\n"
+            "• <code>/bet coinflip pearls 10 heads</code>\n"
+            "• <code>/bet pvp dice pearls 10 h</code> (1.80x Open Group Duel!)\n\n"
+            "<b>Or launch the full 10-Game Mini-App:</b>",
             {"inline_keyboard": [[{"text": "🚀 Launch 10-Game Bet Arena", "web_app": {"url": webapp_url}}]]}
         )
         return
@@ -4000,6 +4073,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
     PUBLIC_GROUP_ACTIONS = {
         "claim_diya", "flash_diya", "trivia_ans", "open_box",
         "accept_duel", "switch_fest", "cmd_fest_menu", "cmd_arcade",
+        "pvp_accept_bet", "pvp_cancel_bet",
         "play_dice_ai", "play_rps_ai", "rps_ai", "play_coin_ai", "coin_ai", "menu_pvp",
         "ludo_prompt", "ludo_create", "ludo_join", "ludo_ai", "ludo_start", "ludo_roll", "ludo_move", "ludo_refresh", "ludo_new", "ludo_exit",
         "c4_prompt", "c4_drop", "c4_new", "c4_refresh", "c4_join", "c4_ai", "c4_rematch",
@@ -4019,6 +4093,46 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
     await answer_telegram_callback_query(callback_id)
 
     # 4. Route action
+    if action == "pvp_accept_bet":
+        match_id = parts[1] if len(parts) > 1 else ""
+        try:
+            from app.betting_engine import join_pvp_wager
+            res = join_pvp_wager(user_id, match_id, {})
+            msg_id = callback_query.get("message", {}).get("message_id", 0)
+            if res.get("finished"):
+                txt = (
+                    f"🏆 <b>PVP WAGER SETTLED ({match_id})</b>\n"
+                    f"• Game: <b>{res['game_type'].upper()}</b>\n"
+                    f"• Winner: <b>{html.escape(str(res['winner_name']))}</b>\n"
+                    f"• Payout: <b>{res['payout']} (1.80x)</b>\n"
+                    f"• Result: <code>{res['result']}</code>"
+                )
+            else:
+                txt = f"⚔️ <b>PVP MATCH {match_id} STARTED!</b> Open the Mini-App Duels tab to play live."
+            if msg_id:
+                await edit_telegram_message(chat_id, msg_id, txt)
+            else:
+                await send_telegram_message(chat_id, txt)
+        except Exception as e:
+            await send_telegram_message(chat_id, f"⚠️ {getattr(e, 'detail', str(e))}")
+        return
+
+    elif action == "pvp_cancel_bet":
+        match_id = parts[1] if len(parts) > 1 else ""
+        owner_uid = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+        if owner_uid and owner_uid != user_id:
+            await answer_telegram_callback_query(callback_id, text="⛔ Only the host can cancel.", show_alert=True)
+            return
+        try:
+            from app.betting_engine import cancel_pvp_wager
+            cancel_pvp_wager(user_id, match_id)
+            msg_id = callback_query.get("message", {}).get("message_id", 0)
+            if msg_id:
+                await edit_telegram_message(chat_id, msg_id, f"❌ <b>PvP Wager {match_id} Cancelled</b> (100% Stake Refunded).")
+        except Exception as e:
+            await send_telegram_message(chat_id, f"⚠️ {getattr(e, 'detail', str(e))}")
+        return
+
     if action in ("dep_approve", "dep_reject"):
         if not is_admin(user_id):
             await answer_telegram_callback_query(callback_id, text="⛔ Admin privileges required.", show_alert=True)
