@@ -35,6 +35,15 @@ window.BetApp = {
 
         if (this.tickerPoll) clearInterval(this.tickerPoll);
         this.tickerPoll = setInterval(() => this.refreshLobbies(), 6000);
+
+        if (this.walletPoll) clearInterval(this.walletPoll);
+        this.walletPoll = setInterval(() => {
+            const onVault = document.getElementById("tab-vault")?.style.display !== "none";
+            const hasPending = (this.wallet?.deposits || []).some(d => d.status === "pending");
+            if (onVault || hasPending) {
+                this.refreshWallet();
+            }
+        }, 5000);
     },
 
     async authenticate() {
@@ -149,6 +158,27 @@ window.BetApp = {
         if (vt) vt.innerText = `${this.fmt(w.tickets_balance)} 🎟`;
         if (vpl) vpl.innerText = `${this.fmt(w.pearls_locked)} locked`;
         if (vtl) vtl.innerText = `${this.fmt(w.tickets_locked)} locked`;
+
+        // Dynamic Withdrawal Status (Paused vs Open via /setwithdraw)
+        const wTitle = document.getElementById("withdraw-status-title");
+        const wBadge = document.getElementById("withdraw-status-badge");
+        const wDesc = document.getElementById("withdraw-status-desc");
+        const wBtn = document.getElementById("withdraw-action-btn");
+        if (wTitle && wBadge && wDesc && wBtn) {
+            if (w.withdrawals_paused) {
+                wTitle.innerText = "⏸️ Withdrawals Temporarily Paused";
+                wBadge.innerText = "PAUSED";
+                wBadge.style.color = "#FDE68A";
+                wDesc.innerText = "Withdrawals are paused temporarily while liquidity pools scale. Deposits and live betting remain active, and all winnings are permanently recorded in your ledger.";
+                wBtn.innerText = "⏸️ Withdrawals Paused (Info)";
+            } else {
+                wTitle.innerText = "🟢 Withdrawals Active";
+                wBadge.innerText = "OPEN";
+                wBadge.style.color = "#6EE7B7";
+                wDesc.innerText = "Withdrawals are currently OPEN! Tap below or contact @OrdinaL_Finance to settle your Vault balance.";
+                wBtn.innerText = "💸 Request Withdrawal";
+            }
+        }
 
         // Deposit requests history
         const depList = document.getElementById("deposit-history-list");
@@ -449,6 +479,20 @@ window.BetApp = {
                 : `vs House Bot: Stake ${this.stake} ${this.selectedResource.toUpperCase()} • Win ${this.fmt(this.stake * 1.9)} (1.90x)`;
 
         const body = document.getElementById("bgm-body");
+        const guideMap = {
+            coinflip: "Pick Heads or Tails. Match the coin flip to win!",
+            dice: "1d6 Die: Pick High (H) to roll higher, Low (L) to roll lower, or Odd/Even!",
+            mines: "Tap safe tiles to raise multiplier (1.2x→1.9x). Cash Out before hitting a bomb!",
+            crash: "Set your auto-cashout target. If the rocket passes it before crashing, you win!",
+            wheel: "Spin the 8-segment wheel. Land on 1.1x–1.90x to profit!",
+            hilo: "Guess if the next card is Higher or Lower. Chain 2 hits for 1.90x or Cash Out after 1!",
+            rps: "Rock beats Scissors, Paper beats Rock, Scissors beats Paper!",
+            connect4: "Tap any column to drop a chip. Connect 4 in a row (horizontal, vertical, diagonal) to win!",
+            ludo: "Roll the dice and move your pawns to Home before your opponent!",
+            sprint2048: "Slide tiles with arrows to merge matching numbers. Reach 450+ score in 35 moves!"
+        };
+        const guideBanner = document.getElementById("bgm-guide");
+        if (guideBanner) guideBanner.innerText = `💡 ${guideMap[gameId] || gInfo.tagline || ""}`;
         modal.classList.add("active");
 
         if (this.selectedMode === "bot") {

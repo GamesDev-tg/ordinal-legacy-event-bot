@@ -153,13 +153,13 @@
         <!-- Temporarily Paused Withdrawal Notice -->
         <div class="paused-banner">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-weight:800; color:#FBBF24; font-size:0.86rem;">⏸️ Withdrawals Temporarily Paused</span>
-                <span style="background:rgba(245,158,11,0.2); color:#FDE68A; font-size:0.65rem; font-weight:800; padding:2px 8px; border-radius:10px;">PAUSED</span>
+                <span id="withdraw-status-title" style="font-weight:800; color:#FBBF24; font-size:0.86rem;">⏸️ Withdrawals Temporarily Paused</span>
+                <span id="withdraw-status-badge" style="background:rgba(245,158,11,0.2); color:#FDE68A; font-size:0.65rem; font-weight:800; padding:2px 8px; border-radius:10px;">PAUSED</span>
             </div>
-            <p style="font-size:0.76rem; color:#CBD5E1; line-height:1.4; margin-bottom:10px;">
+            <p id="withdraw-status-desc" style="font-size:0.76rem; color:#CBD5E1; line-height:1.4; margin-bottom:10px;">
                 Withdrawals are paused temporarily while liquidity pools scale. Deposits and live betting remain active, and all winnings are permanently recorded in your ledger.
             </p>
-            <button class="btn-secondary" style="width:100%; opacity:0.75;" onclick="BetApp.attemptWithdraw()">⏸️ Withdrawals Paused (Info)</button>
+            <button id="withdraw-action-btn" class="btn-secondary" style="width:100%; opacity:0.85;" onclick="BetApp.attemptWithdraw()">⏸️ Withdrawals Paused (Info)</button>
         </div>
 
         <!-- Deposit Claims & Transaction History -->
@@ -216,6 +216,7 @@
                 </div>
                 <button class="btn-secondary" style="padding:4px 10px;" onclick="BetApp.closeGameModal()">✕</button>
             </div>
+            <div id="bgm-guide" style="background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); border-radius:8px; padding:7px 10px; font-size:0.74rem; color:#BAE6FD; margin-bottom:10px;"></div>
             <div id="bgm-body"></div>
         </div>
     </div>
@@ -237,6 +238,6 @@
         </div>
     </div>
 
-    <script src="/static/js/betting_app.js?v=bet_v1.1"></script>
+    <script src="/static/js/betting_app.js?v=bet_v1.2"></script>
 </body>
 </html>
