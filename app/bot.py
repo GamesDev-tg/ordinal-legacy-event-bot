@@ -4108,10 +4108,16 @@ async def handle_bot_message(message: Dict[str, Any]):
         return
 
     else:
-        # 1) Auto-Detect @OrdinalLegacybot transfer confirmations in group:
-        # e.g. "<Name> sent 500 pearls 🔮 to OL Finance" (or "Hang" / "@OrdinaL_Finance")
+        # 1) Verified Forward Auto-Credit:
+        # Telegram blocks bots from seeing other bots' group messages directly,
+        # so when a player FORWARDS @OrdinalLegacybot's confirmation message to Bot DM
+        # (e.g. "<Name> sent 500 tickets 🎟 to OL Finance"), verify forward_from == OrdinalLegacybot and credit!
+        fwd_from = message.get("forward_from") or message.get("forward_origin", {}).get("sender_user", {})
+        fwd_uname = (fwd_from.get("username") or "").strip().lstrip("@").lower()
         sender_uname = (from_user.get("username") or "").strip().lstrip("@").lower()
-        if not is_private and text and (sender_uname == "ordinallegacybot" or from_user.get("is_bot")):
+        is_bot_transfer_msg = (fwd_uname == "ordinallegacybot") or (not is_private and (sender_uname == "ordinallegacybot" or from_user.get("is_bot")))
+
+        if text and is_bot_transfer_msg:
             m_bot = re.search(
                 r"(.+?)\s+sent\s+(\d+(?:\.\d+)?)\s+(pearls?|tickets?)\s+.*?\bto\s+(ol\s*finance|hang|@?ordinal_finance|8687313323)\b",
                 text,
@@ -4121,27 +4127,27 @@ async def handle_bot_message(message: Dict[str, Any]):
                 sender_label = m_bot.group(1).strip()
                 amt = float(m_bot.group(2))
                 r_type = "pearls" if m_bot.group(3).lower().startswith("p") else "tickets"
-                # Resolve sender telegram_id from reply_to_message or users table by first_name/username
-                target_uid = None
-                reply_msg = message.get("reply_to_message")
-                if reply_msg and reply_msg.get("from", {}).get("id") and not reply_msg["from"].get("is_bot"):
-                    target_uid = reply_msg["from"]["id"]
-                else:
-                    conn = get_db_connection()
-                    try:
-                        clean_lbl = sender_label.lstrip("@").strip()
-                        u_row = conn.execute(
-                            "SELECT telegram_id FROM users WHERE LOWER(username) = LOWER(?) OR first_name = ? ORDER BY id DESC LIMIT 1",
-                            (clean_lbl, sender_label)
-                        ).fetchone()
-                        if u_row:
-                            target_uid = u_row["telegram_id"]
-                    finally:
-                        conn.close()
+                target_uid = user_id if fwd_uname == "ordinallegacybot" else None
+                if not target_uid:
+                    reply_msg = message.get("reply_to_message")
+                    if reply_msg and reply_msg.get("from", {}).get("id") and not reply_msg["from"].get("is_bot"):
+                        target_uid = reply_msg["from"]["id"]
+                    else:
+                        conn = get_db_connection()
+                        try:
+                            clean_lbl = sender_label.lstrip("@").strip()
+                            u_row = conn.execute(
+                                "SELECT telegram_id FROM users WHERE LOWER(username) = LOWER(?) OR first_name = ? ORDER BY id DESC LIMIT 1",
+                                (clean_lbl, sender_label)
+                            ).fetchone()
+                            if u_row:
+                                target_uid = u_row["telegram_id"]
+                        finally:
+                            conn.close()
                 if target_uid:
                     try:
                         from app.betting_engine import admin_credit_user_resource
-                        res = admin_credit_user_resource(target_uid, r_type, amt, settings.DEPOSIT_ACCOUNT_ID, f"Auto-Detected @OrdinalLegacybot Transfer to {m_bot.group(4)}")
+                        res = admin_credit_user_resource(target_uid, r_type, amt, settings.DEPOSIT_ACCOUNT_ID, f"Verified @OrdinalLegacybot Transfer to {m_bot.group(4)}")
                         icon = settings.SUPPORTED_RESOURCES[r_type]["icon"]
                         await send_telegram_message(
                             chat_id,
@@ -4150,7 +4156,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                             f"• Added: <b>+{amt:g} {icon} {r_type.title()}</b>\n"
                             f"• 💰 New Vault Balance: <b>{res['new_balance']} {icon}</b>"
                         )
-                        await send_bot_log(f"⚡ <b>[AUTO DEPOSIT]</b> <code>{target_uid}</code> credited <b>+{amt:g} {icon}</b> via @OrdinalLegacybot transfer to OL Finance.")
+                        await send_bot_log(f"⚡ <b>[AUTO DEPOSIT]</b> <code>{target_uid}</code> credited <b>+{amt:g} {icon}</b> via verified @OrdinalLegacybot forward.")
                         return
                     except Exception:
                         pass
