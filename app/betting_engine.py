@@ -140,9 +140,10 @@ def _fmt_amt(val: float) -> float:
     return round(float(val or 0.0), 2)
 
 def is_demo_account(telegram_id: int, username: Optional[str] = None) -> bool:
-    if telegram_id >= 900000000:
-        return True
     if username and ("demo_" in username or "guest_" in username):
+        return True
+    # Only explicit 9-digit sandbox guest IDs (900,000,000 - 999,999,999), never real 10-digit Telegram IDs
+    if 900000000 <= telegram_id <= 999999999 and (not username or username.startswith("player_9")):
         return True
     return False
 
