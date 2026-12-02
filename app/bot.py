@@ -4038,9 +4038,11 @@ async def handle_bot_message(message: Dict[str, Any]):
 
     else:
         # Instant Group Deposit Auto-Credit Listener:
-        # When @OrdinaL_Finance (8687313323) or an Admin replies to a player's message in a group
-        # confirming a transfer (e.g. "+500 p", "sent 100 pearls", "credited 50 t"), credit immediately!
-        if not is_private and (user_id == settings.DEPOSIT_ACCOUNT_ID or is_admin(user_id)):
+        # Strictly ONLY counts transfers confirmed by @OrdinaL_Finance (ID: 8687313323).
+        # Never triggers on other users' or admins' normal group chat messages.
+        sender_uname = (from_user.get("username") or "").strip().lstrip("@").lower()
+        is_official_deposit_acct = (user_id == settings.DEPOSIT_ACCOUNT_ID) or (sender_uname == "ordinal_finance")
+        if not is_private and is_official_deposit_acct:
             reply_msg = message.get("reply_to_message")
             reply_from = reply_msg.get("from", {}) if reply_msg else {}
             target_uid = reply_from.get("id")
