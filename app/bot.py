@@ -4047,7 +4047,6 @@ async def handle_bot_message(message: Dict[str, Any]):
             reply_from = reply_msg.get("from", {}) if reply_msg else {}
             target_uid = reply_from.get("id")
             if target_uid and not reply_from.get("is_bot") and text:
-                import re
                 m = re.search(r"(?:^|\s)\+?(\d+(?:\.\d+)?)\s*(p|pearls?|t|tickets?)\b", text.lower())
                 if m and any(kw in text.lower() for kw in ("+", "sent", "transfer", "credit", "received", "dep")):
                     amt = float(m.group(1))

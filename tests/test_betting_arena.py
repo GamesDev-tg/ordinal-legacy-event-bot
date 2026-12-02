@@ -188,6 +188,8 @@ def test_all_bot_games_instant_and_stateful():
 def test_dice_high_low_odd_even_bot_and_pvp():
     p1 = 900223344
     p2 = 900223355
+    admin_credit_user_resource(p1, "pearls", 200.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p2, "pearls", 200.0, settings.ADMIN_IDS[0])
     h1 = {"x-telegram-id": str(p1), "Authorization": f"dev_user_{p1}"}
     h2 = {"x-telegram-id": str(p2), "Authorization": f"dev_user_{p2}"}
 

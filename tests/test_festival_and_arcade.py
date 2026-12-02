@@ -221,9 +221,9 @@ class TestFestivalAndArcade(unittest.TestCase):
             }))
             help_out = sent_messages[-1]["text"]
             self.assertIn("ORDINAL LEGACY: BET ARENA COMMANDS", help_out)
-            self.assertIn("/bet", help_out)
-            self.assertIn("/wallet", help_out)
-            self.assertIn("/deposit", help_out)
+            self.assertIn("/b ", help_out)
+            self.assertIn("/bal", help_out)
+            self.assertIn("/dep", help_out)
             self.assertIn("/withdraw", help_out)
             self.assertIn("8687313323", help_out)
             self.assertIn("@OrdinaL_Finance", help_out)

@@ -151,7 +151,14 @@ def api_bot_instant_play(
     x_telegram_id: Optional[str] = Header(None)
 ):
     uid = extract_telegram_id(authorization, x_telegram_id)
-    return play_instant_bot_bet(uid, req.game_type, req.resource_type, req.stake, req.payload)
+    res = play_instant_bot_bet(uid, req.game_type, req.resource_type, req.stake, req.payload)
+    try:
+        from app.bot import send_bot_log_sync
+        icon = settings.SUPPORTED_RESOURCES[req.resource_type]["icon"]
+        send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{uid}</code> bet <b>{req.stake} {icon}</b> on <b>{req.game_type}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
+    except Exception:
+        pass
+    return res
 
 @router.post("/bot/start")
 def api_bot_stateful_start(
@@ -196,7 +203,16 @@ def api_pvp_join(
     x_telegram_id: Optional[str] = Header(None)
 ):
     uid = extract_telegram_id(authorization, x_telegram_id)
-    return join_pvp_wager(uid, req.match_id, req.payload)
+    res = join_pvp_wager(uid, req.match_id, req.payload)
+    try:
+        from app.bot import send_bot_log_sync
+        if res.get("finished"):
+            send_bot_log_sync(f"⚔️ <b>[PVP SETTLED]</b> Match <code>{req.match_id}</code> ({res['game_type']}) ➔ Winner: <b>{res.get('winner_name')}</b> (Payout: <b>{res.get('payout')}</b>, House Rake: <b>{res.get('house_fee')}</b>)")
+        else:
+            send_bot_log_sync(f"⚔️ <b>[PVP STARTED]</b> Player <code>{uid}</code> joined match <code>{req.match_id}</code> ({res['game_type']}).")
+    except Exception:
+        pass
+    return res
 
 @router.post("/pvp/action")
 def api_pvp_action(
@@ -244,4 +260,11 @@ def api_admin_credit(req: AdminCreditRequest):
 def api_admin_approve_deposit(req: AdminProcessDepositRequest):
     if req.admin_telegram_id not in get_all_admin_ids():
         raise HTTPException(status_code=403, detail="Unauthorized: Admin required.")
-    return process_deposit_request(req.deposit_id, req.admin_telegram_id, req.approve)
+    res = process_deposit_request(req.deposit_id, req.admin_telegram_id, req.approve)
+    try:
+        from app.bot import send_bot_log_sync
+        icon = settings.SUPPORTED_RESOURCES[res["resource_type"]]["icon"]
+        send_bot_log_sync(f"🏦 <b>[DEPOSIT {res['status'].upper()}]</b> <code>{req.deposit_id}</code> for <code>{res['telegram_id']}</code>: <b>{res['amount']} {icon}</b> (Admin: <code>{req.admin_telegram_id}</code>)")
+    except Exception:
+        pass
+    return res
