@@ -251,13 +251,22 @@ window.BetApp = {
         const num = parseFloat(val);
         this.stake = isNaN(num) || num <= 0 ? 1 : Math.round(num * 100) / 100;
         const inp = document.getElementById("stake-input");
-        if (inp && document.activeElement !== inp) {
+        if (inp) {
             inp.value = this.stake;
         }
         document.querySelectorAll(".preset-pill").forEach(el => {
             el.classList.toggle("active", parseFloat(el.dataset.val) === this.stake);
         });
         this.updateWagerPreview();
+    },
+
+    doubleStake() {
+        this.setStake(this.stake * 2);
+    },
+
+    halfStake() {
+        const minBet = this.selectedResource === "tickets" ? 50 : 100;
+        this.setStake(Math.max(minBet, Math.floor(this.stake / 2)));
     },
 
     updateWagerPreview() {
@@ -588,6 +597,7 @@ window.BetApp = {
     },
 
     async playInstantBot(gameId, payload) {
+        this.lastInstantBet = { gameId, payload };
         const resBox = document.getElementById("bgm-result");
         if (resBox) resBox.innerHTML = `<div style="text-align:center; color:#94A3B8; padding:10px;">⏳ Rolling on server...</div>`;
         try {
@@ -623,11 +633,16 @@ window.BetApp = {
             if (gameId === "rps") detailLine = `You: <b>${data.outcome.player_move.toUpperCase()}</b> vs Bot: <b>${data.outcome.bot_move.toUpperCase()}</b>`;
 
             if (resBox) {
+                const doubleAmt = this.fmt(this.stake * 2);
                 resBox.innerHTML = `
                     <div class="result-banner ${isWin ? 'win' : 'loss'}">
                         <div style="font-size:1.1rem; margin-bottom:4px;">${isWin ? '🎉 YOU WON!' : (data.payout > 0 ? '⚡ PARTIAL RETURN' : '💥 HOUSE WON')}</div>
                         <div style="font-size:0.82rem; font-weight:600; margin-bottom:6px;">${detailLine}</div>
                         <div>Payout: <b>${this.fmt(data.payout)} ${icon}</b> (${data.multiplier}x)</div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+                        <button class="btn-primary" onclick="BetApp.repeatInstantBet(false)">🔄 PLAY AGAIN (${this.fmt(this.stake)} ${icon})</button>
+                        <button class="btn-green" onclick="BetApp.repeatInstantBet(true)">⚡ 2X BET (${doubleAmt} ${icon})</button>
                     </div>`;
             }
             this.refreshWallet();
@@ -635,6 +650,20 @@ window.BetApp = {
         } catch (e) {
             if (resBox) resBox.innerHTML = `<div class="result-banner loss">Network error</div>`;
         }
+    },
+
+    repeatInstantBet(doubleStake) {
+        if (!this.lastInstantBet) return;
+        if (doubleStake) this.doubleStake();
+        const { gameId, payload } = this.lastInstantBet;
+        document.getElementById("bgm-subtitle").innerText = `vs House Bot: Stake ${this.stake} ${this.selectedResource.toUpperCase()} • Win ${this.fmt(this.stake * 1.9)} (1.90x)`;
+        this.playInstantBot(gameId, payload);
+    },
+
+    repeatStatefulBet(gameType, doubleStake) {
+        if (doubleStake) this.doubleStake();
+        document.getElementById("bgm-subtitle").innerText = `vs House Bot: Stake ${this.stake} ${this.selectedResource.toUpperCase()} • Win ${this.fmt(this.stake * 1.9)} (1.90x)`;
+        this.startStatefulBot(gameType);
     },
 
     async startStatefulBot(gameId) {
@@ -753,11 +782,15 @@ window.BetApp = {
 
         if (finished && finishData) {
             const won = finishData.won;
+            const doubleAmt = this.fmt(this.stake * 2);
             html += `<div class="result-banner ${won ? 'win' : 'loss'}">
                 <div>${won ? '🎉 VICTORY! YOU WON!' : (finishData.tie ? '🤝 DRAW REFUND' : '💥 BOT WON THIS ROUND')}</div>
                 <div>Payout: <b>${this.fmt(finishData.payout)} ${icon}</b></div>
             </div>
-            <button class="btn-primary" style="width:100%;" onclick="BetApp.launchGame('${gameType}')">🔄 PLAY AGAIN</button>`;
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button class="btn-primary" onclick="BetApp.repeatStatefulBet('${gameType}', false)">🔄 PLAY AGAIN (${this.fmt(this.stake)} ${icon})</button>
+                <button class="btn-green" onclick="BetApp.repeatStatefulBet('${gameType}', true)">⚡ 2X BET (${doubleAmt} ${icon})</button>
+            </div>`;
         }
         body.innerHTML = html;
     },

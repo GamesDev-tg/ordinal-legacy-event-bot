@@ -62,6 +62,8 @@
             <div class="stake-input-row">
                 <span style="font-size:0.8rem; color:#94A3B8; font-weight:700;">WAGER:</span>
                 <input type="number" id="stake-input" value="100" min="50" step="10" oninput="BetApp.updateWagerPreview()">
+                <button class="preset-pill" style="flex:0; padding:5px 9px;" onclick="BetApp.halfStake()">½x</button>
+                <button class="preset-pill" style="flex:0; padding:5px 9px; background:rgba(245,158,11,0.2); border-color:#F59E0B; color:#FDE68A;" onclick="BetApp.doubleStake()">2x</button>
                 <span class="payout-preview" id="payout-preview-txt">Win: 190 🔮 (1.90x)</span>
             </div>
         </div>
@@ -238,6 +240,6 @@
         </div>
     </div>
 
-    <script src="/static/js/betting_app.js?v=bet_v1.3"></script>
+    <script src="/static/js/betting_app.js?v=bet_v1.4"></script>
 </body>
 </html>
