@@ -1095,7 +1095,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/wallet", "/balance", "/deposit", "/withdraw"
+            "/bet", "/b", "/arena", "/wallet", "/balance", "/bal", "/w", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1141,7 +1141,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/wallet", "/balance", "/deposit", "/withdraw"
+                "/bet", "/b", "/arena", "/wallet", "/balance", "/bal", "/w", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -1400,22 +1400,23 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(chat_id, welcome_text, keyboard)
         return
 
-    elif text.startswith(("/bet", "/arena")):
+    elif text.startswith(("/bet", "/b ", "/arena")) or text == "/b":
         parts = text.split()
+        res_alias = {"p": "pearls", "pearl": "pearls", "pearls": "pearls", "t": "tickets", "ticket": "tickets", "tickets": "tickets"}
         # Syntax:
-        # 1) /bet pvp <game> <pearls|tickets> <amount> [choice]
-        # 2) /bet <game> <pearls|tickets> <amount> [choice]
+        # 1) /bet pvp <game> <p|t> <amount> [choice]
+        # 2) /bet <game> <p|t> <amount> [choice]
         if len(parts) >= 5 and parts[1].lower() == "pvp":
             g_id = parts[2].lower()
-            res_t = parts[3].lower()
+            res_t = res_alias.get(parts[3].lower(), parts[3].lower())
             try:
                 amt = float(parts[4])
             except ValueError:
-                await send_telegram_message(chat_id, "❌ Invalid amount. Example: `/bet pvp dice pearls 10 h`")
+                await send_telegram_message(chat_id, "❌ Invalid amount. Example: `/b pvp dice p 10 h`")
                 return
             extra = parts[5].lower() if len(parts) > 5 else ""
             choice_payload = {}
-            if g_id == "coinflip": choice_payload = {"choice": extra or "heads"}
+            if g_id in ("coinflip", "flip"): g_id = "coinflip"; choice_payload = {"choice": extra or "heads"}
             elif g_id == "dice": choice_payload = {"choice": extra or "high"}
             elif g_id == "rps": choice_payload = {"move": extra or "rock"}
             elif g_id == "crash": choice_payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
@@ -1442,13 +1443,13 @@ async def handle_bot_message(message: Dict[str, Any]):
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
             return
 
-        elif len(parts) >= 4 and parts[1].lower() in ("coinflip", "dice", "wheel", "crash", "rps"):
-            g_id = parts[1].lower()
-            res_t = parts[2].lower()
+        elif len(parts) >= 4 and parts[1].lower() in ("coinflip", "flip", "dice", "wheel", "crash", "rps"):
+            g_id = "coinflip" if parts[1].lower() == "flip" else parts[1].lower()
+            res_t = res_alias.get(parts[2].lower(), parts[2].lower())
             try:
                 amt = float(parts[3])
             except ValueError:
-                await send_telegram_message(chat_id, "❌ Invalid amount. Example: `/bet dice pearls 10 h`")
+                await send_telegram_message(chat_id, "❌ Invalid amount. Example: `/b dice p 10 h`")
                 return
             extra = parts[4].lower() if len(parts) > 4 else ""
             payload = {}
@@ -1475,17 +1476,18 @@ async def handle_bot_message(message: Dict[str, Any]):
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
         await send_telegram_message(
             chat_id,
-            "🎰 <b>ORDINAL BET ARENA (10 LIVE GAMES)</b>\n\n"
-            "<b>Play directly in chat:</b>\n"
-            "• <code>/bet dice pearls 10 h</code> (1d6 High/Low/Odd/Even)\n"
-            "• <code>/bet coinflip pearls 10 heads</code>\n"
-            "• <code>/bet pvp dice pearls 10 h</code> (1.80x Open Group Duel!)\n\n"
+            "🎰 <b>ORDINAL BET ARENA (SHORT COMMANDS)</b>\n\n"
+            "Use <b>p</b> = 🔮 Pearls | <b>t</b> = 🎟 Tickets:\n"
+            "• <code>/b dice p 10 h</code> (1d6 High/Low/Odd/Even)\n"
+            "• <code>/b flip p 10 heads</code> (Coinflip)\n"
+            "• <code>/b rps t 5 rock</code> (RPS)\n"
+            "• <code>/b pvp dice p 10 h</code> (1.80x Open Group Duel!)\n\n"
             "<b>Or launch the full 10-Game Mini-App:</b>",
             {"inline_keyboard": [[{"text": "🚀 Launch 10-Game Bet Arena", "web_app": {"url": webapp_url}}]]}
         )
         return
 
-    elif text in ("/wallet", "/balance"):
+    elif text in ("/wallet", "/balance", "/bal", "/w"):
         from app.betting_engine import get_user_wallet_summary
         w = get_user_wallet_summary(user_id)
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
@@ -1503,14 +1505,15 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(chat_id, w_text, kb)
         return
 
-    elif text.startswith("/deposit"):
+    elif text.startswith(("/deposit", "/dep")):
         parts = text.split(maxsplit=3)
+        res_alias = {"p": "pearls", "pearl": "pearls", "pearls": "pearls", "t": "tickets", "ticket": "tickets", "tickets": "tickets"}
         if len(parts) >= 3:
-            res_arg = parts[1].strip().lower()
+            res_arg = res_alias.get(parts[1].strip().lower(), parts[1].strip().lower())
             amt_str = parts[2].strip()
             note_arg = parts[3].strip() if len(parts) > 3 else ""
             if res_arg not in ("pearls", "tickets"):
-                await send_telegram_message(chat_id, "❌ Invalid resource. Use `/deposit pearls <amount> [note]` or `/deposit tickets <amount> [note]`.")
+                await send_telegram_message(chat_id, "❌ Invalid resource. Use `/dep p 500` (Pearls) or `/dep t 100` (Tickets).")
                 return
             try:
                 amt = float(amt_str)
@@ -4018,24 +4021,56 @@ async def handle_bot_message(message: Dict[str, Any]):
                 f"4️⃣ <b>Withdrawals</b>: ⏸️ <i>Temporarily Paused while liquidity pools scale — deposits & winnings stay safely saved in your Vault ledger.</i>\n\n"
                 f"🎮 <b>10 LIVE BETTING MINI-GAMES:</b>\n"
                 f"🪙 Coinflip • 🎲 1d6 High/Low/Odd/Even Dice • 💣 Cyber Mines • 🚀 Satoshi Crash • 🎡 Risk Wheel • 🃏 Hi-Lo Cards • ✊ RPS Clash • 🔴 Connect 4 • ♟️ Ludo Cash • ⚡ 2048 Sprint\n\n"
-                f"⚙️ <b>ALL BOT COMMANDS:</b>\n"
+                f"⚙️ <b>SHORT & EASY COMMANDS (p = 🔮 Pearls, t = 🎟 Tickets):</b>\n"
                 f"• `/start` — Launch Bet Arena & check your Vault\n"
-                f"• `/bet` or `/arena` — Open the 10-Game Betting Mini-App\n"
-                f"• `/wallet` or `/balance` — View available & locked 🔮 Pearls / 🎟 Tickets\n"
-                f"• `/deposit [pearls|tickets] [amt] [note]` — Deposit guide or submit claim\n"
-                f"• `/withdraw` — View withdrawal status\n"
-                f"• `/dice` / `/flip` / `/rps` / `/c4` / `/ludo` — Quick-launch games\n"
-                f"• `/top` — View top Pearls & Tickets winners\n"
+                f"• `/bal` or `/w` — Check your 🔮 Pearls & 🎟 Tickets balance\n"
+                f"• `/dep p 500` or `/dep t 100` — Submit deposit to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
+                f"• `/b dice p 10 h` — Bet 10 Pearls on 1d6 Dice (`h`, `l`, `odd`, `even`)\n"
+                f"• `/b flip p 10 heads` — Bet 10 Pearls on Coinflip\n"
+                f"• `/b rps t 5 rock` — Bet 5 Tickets on RPS\n"
+                f"• `/b pvp dice p 10 h` — Post 1.80x Open PvP Duel in group!\n"
+                f"• `/withdraw` — Check withdrawal status (Currently Paused)\n"
+                f"• `/top` — View top winners leaderboard\n"
                 f"• `/help` — Show this complete player guide"
             )
         await send_telegram_message(chat_id, help_text)
         return
 
     else:
+        # Instant Group Deposit Auto-Credit Listener:
+        # When @OrdinaL_Finance (8687313323) or an Admin replies to a player's message in a group
+        # confirming a transfer (e.g. "+500 p", "sent 100 pearls", "credited 50 t"), credit immediately!
+        if not is_private and (user_id == settings.DEPOSIT_ACCOUNT_ID or is_admin(user_id)):
+            reply_msg = message.get("reply_to_message")
+            reply_from = reply_msg.get("from", {}) if reply_msg else {}
+            target_uid = reply_from.get("id")
+            if target_uid and not reply_from.get("is_bot") and text:
+                import re
+                m = re.search(r"(?:^|\s)\+?(\d+(?:\.\d+)?)\s*(p|pearls?|t|tickets?)\b", text.lower())
+                if m and any(kw in text.lower() for kw in ("+", "sent", "transfer", "credit", "received", "dep")):
+                    amt = float(m.group(1))
+                    r_raw = m.group(2)
+                    r_type = "pearls" if r_raw.startswith("p") else "tickets"
+                    try:
+                        from app.betting_engine import admin_credit_user_resource
+                        res = admin_credit_user_resource(target_uid, r_type, amt, user_id, "Instant Group Deposit Verified")
+                        icon = settings.SUPPORTED_RESOURCES[r_type]["icon"]
+                        t_name = html.escape(reply_from.get("first_name", f"Player_{target_uid}"))
+                        await send_telegram_message(
+                            chat_id,
+                            f"⚡ <b>INSTANT DEPOSIT CREDITED!</b>\n"
+                            f"• Player: <b>{t_name}</b> (<code>{target_uid}</code>)\n"
+                            f"• Added: <b>+{amt} {icon} {r_type.title()}</b>\n"
+                            f"• 💰 New Vault Balance: <b>{res['new_balance']} {icon}</b>"
+                        )
+                        return
+                    except Exception:
+                        pass
+
         # Ignore random chatter in groups and private chat.
         # Only notify for unrecognized slash commands in private chat.
         if is_private and text.startswith("/"):
-            await send_telegram_message(chat_id, "❓ *Unrecognized Command*: Type /help to view all festival commands.")
+            await send_telegram_message(chat_id, "❓ *Unrecognized Command*: Type /help to view all Bet Arena commands.")
         return
 
 async def handle_bot_callback_query(callback_query: Dict[str, Any]):
