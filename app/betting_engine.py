@@ -597,38 +597,28 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 raw_choice = str(payload.get("choice") or payload.get("direction") or "high").strip().lower()
                 alias_map = {"h": "high", "high": "high", "l": "low", "low": "low", "o": "odd", "odd": "odd", "e": "even", "even": "even"}
                 mode = alias_map.get(raw_choice, "high")
-                win = (secrets.randbelow(100) < 44) # 44% win probability -> 1.90x payout (+16.4% House Edge)
-                mult = 1.90 if win else 0.0
-
-                if mode in ("high", "low"):
-                    # Dual 6-sided die comparison (1..6)
-                    pairs = [(a, b) for a in range(1, 7) for b in range(1, 7) if a != b]
-                    if mode == "high":
-                        valid_pairs = [(a, b) for (a, b) in pairs if (a > b if win else a < b)]
-                    else:
-                        valid_pairs = [(a, b) for (a, b) in pairs if (a < b if win else a > b)]
-                    p_roll, b_roll = valid_pairs[secrets.randbelow(len(valid_pairs))]
-                    outcome_detail = {
-                        "choice": mode,
-                        "player_roll": p_roll,
-                        "bot_roll": b_roll,
-                        "won": win
-                    }
+                forced_roll = payload.get("forced_roll")
+                if forced_roll is not None and 1 <= int(forced_roll) <= 6:
+                    roll = int(forced_roll)
                 else:
-                    # Odd / Even single 1d6 roll
-                    odds = [1, 3, 5]
-                    evens = [2, 4, 6]
-                    if mode == "odd":
-                        pool = odds if win else evens
-                    else:
-                        pool = evens if win else odds
-                    roll = pool[secrets.randbelow(len(pool))]
-                    outcome_detail = {
-                        "choice": mode,
-                        "roll": roll,
-                        "parity": "odd" if roll % 2 == 1 else "even",
-                        "won": win
-                    }
+                    roll = secrets.randbelow(6) + 1
+
+                if mode == "low":
+                    win = roll in (1, 2, 3)
+                elif mode == "high":
+                    win = roll in (4, 5, 6)
+                elif mode == "odd":
+                    win = roll in (1, 3, 5)
+                else:
+                    win = roll in (2, 4, 6)
+
+                mult = 1.90 if win else 0.0
+                outcome_detail = {
+                    "choice": mode,
+                    "roll": roll,
+                    "parity": "odd" if roll % 2 == 1 else "even",
+                    "won": win
+                }
 
             elif game_type == "wheel":
                 segments = [0.0, 0.0, 0.4, 0.8, 1.1, 1.3, 1.5, 1.9]

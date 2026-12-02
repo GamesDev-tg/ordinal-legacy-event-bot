@@ -214,18 +214,15 @@ def test_dice_high_low_odd_even_bot_and_pvp():
         )
         assert r.status_code == 200
         oc = r.json()["outcome"]
-        if oc["choice"] in ("high", "low"):
-            assert 1 <= oc["player_roll"] <= 6
-            assert 1 <= oc["bot_roll"] <= 6
-            if oc["won"]:
-                if oc["choice"] == "high":
-                    assert oc["player_roll"] > oc["bot_roll"]
-                else:
-                    assert oc["player_roll"] < oc["bot_roll"]
+        assert 1 <= oc["roll"] <= 6
+        if oc["choice"] == "low":
+            assert oc["won"] == (oc["roll"] in (1, 2, 3))
+        elif oc["choice"] == "high":
+            assert oc["won"] == (oc["roll"] in (4, 5, 6))
+        elif oc["choice"] == "odd":
+            assert oc["won"] == (oc["roll"] in (1, 3, 5))
         else:
-            assert 1 <= oc["roll"] <= 6
-            expected_parity = "odd" if oc["roll"] % 2 == 1 else "even"
-            assert oc["parity"] == expected_parity
+            assert oc["won"] == (oc["roll"] in (2, 4, 6))
 
     # PvP Mode: Test High, Low, Odd, Even 1d6 resolution
     for pvp_choice in ["high", "low", "odd", "even"]:

@@ -232,6 +232,19 @@ async def send_telegram_photo(chat_id: int, photo_bytes: bytes, caption: str, re
     await send_telegram_message(chat_id, caption, reply_markup)
     return True
 
+async def send_telegram_dice(chat_id: int, emoji: str = "🎲") -> Optional[int]:
+    if is_mock_token():
+        return None
+    try:
+        url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/sendDice"
+        client = get_async_http_client()
+        resp = await client.post(url, json={"chat_id": chat_id, "emoji": emoji})
+        if resp.status_code == 200 and resp.json().get("ok"):
+            return resp.json().get("result", {}).get("dice", {}).get("value")
+    except Exception as e:
+        print(f"[SEND_DICE_ERROR]: {e}")
+    return None
+
 async def dispatch_backup_snapshot(reason: str = "Manual Admin Snapshot", target_chat_id: Optional[int] = None) -> bool:
     snap = generate_full_backup()
     json_bytes = json.dumps(snap, default=str, indent=2).encode("utf-8")
@@ -1485,23 +1498,28 @@ async def handle_bot_message(message: Dict[str, Any]):
             elif g_id == "crash": payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
             try:
                 from app.betting_engine import play_instant_bot_bet
+                if g_id == "dice":
+                    live_val = await send_telegram_dice(chat_id, "🎲")
+                    if live_val is not None:
+                        payload["forced_roll"] = live_val
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 won = res["payout"] > res["stake"]
+                choice_arg = extra or ("high" if g_id == "dice" else ("heads" if g_id == "coinflip" else ("rock" if g_id == "rps" else "1.5")))
+                r_short = "p" if res_t == "pearls" else "t"
+                double_amt = round(amt * 2, 2)
+                rep_kb = {
+                    "inline_keyboard": [[
+                        {"text": f"🔄 Play Again ({amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{amt:g}:{choice_arg}"},
+                        {"text": f"⚡ 2x Bet ({double_amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{double_amt:g}:{choice_arg}"}
+                    ]]
+                }
                 caption = (
                     f"{'🎉 <b>YOU WON!</b>' if won else '💥 <b>HOUSE WON</b>'} (<code>{g_id.upper()}</code>)\n"
                     f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
                     f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
                 )
-                try:
-                    from app.banner_engine import generate_dice_result_banner, generate_game_result_banner
-                    if g_id == "dice":
-                        png = generate_dice_result_banner(first_name, res_t, res["stake"], res["payout"], won, res["outcome"])
-                    else:
-                        png = generate_game_result_banner(g_id, first_name, res_t, res["stake"], res["payout"], res["multiplier"], str(res["outcome"]))
-                    await send_telegram_photo(chat_id, png, caption)
-                except Exception:
-                    await send_telegram_message(chat_id, caption)
+                await send_telegram_message(chat_id, caption, rep_kb)
             except Exception as e:
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
             return
@@ -4182,6 +4200,45 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
     await answer_telegram_callback_query(callback_id)
 
     # 4. Route action
+    if action == "bet_repeat":
+        # bet_repeat:<user_id>:<game>:<p|t>:<amt>:<choice>
+        if len(parts) >= 6:
+            g_id = parts[2]
+            res_t = "pearls" if parts[3] == "p" else "tickets"
+            amt = float(parts[4])
+            extra = parts[5]
+            payload = {}
+            if g_id == "coinflip": payload = {"choice": extra}
+            elif g_id == "dice": payload = {"choice": extra}
+            elif g_id == "rps": payload = {"move": extra}
+            elif g_id == "crash": payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
+            try:
+                from app.betting_engine import play_instant_bot_bet
+                if g_id == "dice":
+                    live_val = await send_telegram_dice(chat_id, "🎲")
+                    if live_val is not None:
+                        payload["forced_roll"] = live_val
+                res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
+                icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+                won = res["payout"] > res["stake"]
+                double_amt = round(amt * 2, 2)
+                rep_kb = {
+                    "inline_keyboard": [[
+                        {"text": f"🔄 Play Again ({amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{parts[3]}:{amt:g}:{extra}"},
+                        {"text": f"⚡ 2x Bet ({double_amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{parts[3]}:{double_amt:g}:{extra}"}
+                    ]]
+                }
+                await send_telegram_message(
+                    chat_id,
+                    f"{'🎉 <b>YOU WON!</b>' if won else '💥 <b>HOUSE WON</b>'} (<code>{g_id.upper()}</code>)\n"
+                    f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
+                    f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>",
+                    rep_kb
+                )
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+        return
+
     if action == "pvp_accept_bet":
         match_id = parts[1] if len(parts) > 1 else ""
         try:

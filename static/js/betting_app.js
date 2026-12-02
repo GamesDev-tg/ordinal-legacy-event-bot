@@ -547,11 +547,11 @@ window.BetApp = {
                 <div style="text-align:center; padding:10px 0;">
                     <div style="font-size:3.5rem; margin-bottom:8px;">🎲</div>
                     <p style="font-size:0.8rem; color:#94A3B8; margin-bottom:12px;">
-                        6-Sided Die (1–6): Pick <b>High (H)</b> to beat Bot's roll, <b>Low (L)</b> for lower roll, or <b>Odd / Even</b> for <b>1.90x</b>!
+                        1d6 Die (1–6): <b>Low (L)</b> = 1, 2, 3 • <b>High (H)</b> = 4, 5, 6 • <b>Odd</b> = 1, 3, 5 • <b>Even</b> = 2, 4, 6 (<b>1.90x</b>)!
                     </p>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-                        <button class="btn-primary" onclick="BetApp.playInstantBot('dice', {choice:'h'})">⬆️ HIGH (H)</button>
-                        <button class="btn-green" onclick="BetApp.playInstantBot('dice', {choice:'l'})">⬇️ LOW (L)</button>
+                        <button class="btn-green" onclick="BetApp.playInstantBot('dice', {choice:'l'})">⬇️ LOW (1–3)</button>
+                        <button class="btn-primary" onclick="BetApp.playInstantBot('dice', {choice:'h'})">⬆️ HIGH (4–6)</button>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                         <button class="btn-secondary" style="border-color:#A855F7; color:#E9D5FF;" onclick="BetApp.playInstantBot('dice', {choice:'odd'})">🔢 ODD (1,3,5)</button>
