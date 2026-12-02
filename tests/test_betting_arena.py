@@ -320,3 +320,42 @@ def test_all_10_pvp_games_complete_lifecycle():
     sp_end = client.post("/api/bet/pvp/action", json={"match_id": sp_id, "payload": {"action": "forfeit"}}, headers=h2)
     assert sp_end.status_code == 200
     assert sp_end.json()["winner_id"] == p1
+
+def test_all_bot_betting_commands_dm_and_group():
+    import asyncio
+    from unittest.mock import patch
+    from app.bot import handle_bot_message
+
+    uid = 888444111
+    admin_id = settings.ADMIN_IDS[0]
+    admin_credit_user_resource(uid, "pearls", 1000.0, admin_id)
+    admin_credit_user_resource(uid, "tickets", 500.0, admin_id)
+
+    sent = []
+    async def mock_send(chat_id, text, reply_markup=None):
+        sent.append({"chat_id": chat_id, "text": text, "kb": reply_markup})
+        return True
+
+    async def run_all():
+        with patch("app.bot.send_telegram_message", side_effect=mock_send):
+            for chat_type, cid in [("private", uid), ("group", -100999888)]:
+                for cmd in ["/bal", "/w", "/wallet", "/balance", "/b", "/b dice p 100 h", "/b pvp dice p 100 h", "/dep", "/dep p 500", "/withdraw", "/help", "/start"]:
+                    sent.clear()
+                    await handle_bot_message({
+                        "chat": {"id": cid, "type": chat_type},
+                        "from": {"id": uid, "first_name": "Tester", "username": "tester"},
+                        "text": cmd
+                    })
+                    assert len(sent) >= 1, f"Command {cmd} in {chat_type} produced no response!"
+
+            # Admin commands
+            for acmd in ["/housestats", f"/credit {uid} pearls 100", "/setwithdraw pause", "/adminhelp"]:
+                sent.clear()
+                await handle_bot_message({
+                    "chat": {"id": admin_id, "type": "private"},
+                    "from": {"id": admin_id, "first_name": "Admin"},
+                    "text": acmd
+                })
+                assert len(sent) >= 1, f"Admin command {acmd} produced no response!"
+
+    asyncio.run(run_all())

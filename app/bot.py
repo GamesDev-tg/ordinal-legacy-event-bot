@@ -1474,16 +1474,17 @@ async def handle_bot_message(message: Dict[str, Any]):
             return
 
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
+        btn = {"text": "🚀 Launch 10-Game Bet Arena", "web_app": {"url": webapp_url}} if is_private else {"text": "🚀 Launch 10-Game Bet Arena", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
         await send_telegram_message(
             chat_id,
             "🎰 <b>ORDINAL BET ARENA (SHORT COMMANDS)</b>\n\n"
             "Use <b>p</b> = 🔮 Pearls | <b>t</b> = 🎟 Tickets:\n"
-            "• <code>/b dice p 10 h</code> (1d6 High/Low/Odd/Even)\n"
-            "• <code>/b flip p 10 heads</code> (Coinflip)\n"
-            "• <code>/b rps t 5 rock</code> (RPS)\n"
-            "• <code>/b pvp dice p 10 h</code> (1.80x Open Group Duel!)\n\n"
+            "• <code>/b dice p 100 h</code> (1d6 High/Low/Odd/Even)\n"
+            "• <code>/b flip p 100 heads</code> (Coinflip)\n"
+            "• <code>/b rps t 50 rock</code> (RPS)\n"
+            "• <code>/b pvp dice p 100 h</code> (1.80x Open Group Duel!)\n\n"
             "<b>Or launch the full 10-Game Mini-App:</b>",
-            {"inline_keyboard": [[{"text": "🚀 Launch 10-Game Bet Arena", "web_app": {"url": webapp_url}}]]}
+            {"inline_keyboard": [[btn]]}
         )
         return
 
@@ -1501,7 +1502,8 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"🏦 <b>Deposit To</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
             f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Active'}"
         )
-        kb = {"inline_keyboard": [[{"text": "💰 Open Vault in Mini-App", "web_app": {"url": webapp_url}}]]}
+        v_btn = {"text": "💰 Open Vault in Mini-App", "web_app": {"url": webapp_url}} if is_private else {"text": "💰 Open Vault in Mini-App", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=vault"}
+        kb = {"inline_keyboard": [[v_btn]]}
         await send_telegram_message(chat_id, w_text, kb)
         return
 
@@ -1548,7 +1550,8 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"<i>Admins verify & credit your Vault balance shortly after receipt!</i>"
         )
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
-        await send_telegram_message(chat_id, dep_msg, {"inline_keyboard": [[{"text": "📥 Open Vault in Mini-App", "web_app": {"url": webapp_url}}]]})
+        d_btn = {"text": "📥 Open Vault in Mini-App", "web_app": {"url": webapp_url}} if is_private else {"text": "📥 Open Vault in Mini-App", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=vault"}
+        await send_telegram_message(chat_id, dep_msg, {"inline_keyboard": [[d_btn]]})
         return
 
     elif text == "/withdraw":
