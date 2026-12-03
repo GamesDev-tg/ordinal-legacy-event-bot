@@ -622,8 +622,8 @@ window.BetApp = {
             if (gameId === "coinflip") detailLine = `Landed: <b>${data.outcome.landed.toUpperCase()}</b> (Picked ${data.outcome.choice.toUpperCase()})`;
             if (gameId === "dice") {
                 const oc = data.outcome;
-                if (oc.choice === "high" || oc.choice === "low") {
-                    detailLine = `🎲 You Rolled: <b>${oc.player_roll}</b> vs Bot Rolled: <b>${oc.bot_roll}</b> (${oc.choice.toUpperCase()} Rule)`;
+                if (oc.player_roll !== undefined && oc.bot_roll !== undefined) {
+                    detailLine = `🎲 You Rolled: <b>${oc.player_roll}</b> vs Bot Rolled: <b>${oc.bot_roll}</b> (${(oc.choice || "").toUpperCase()} Rule)`;
                 } else {
                     detailLine = `🎲 Rolled: <b>${oc.roll}</b> (${(oc.parity || "").toUpperCase()}) • Picked ${(oc.choice || "").toUpperCase()}`;
                 }

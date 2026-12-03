@@ -1549,8 +1549,9 @@ async def handle_bot_message(message: Dict[str, Any]):
                     detail_line = f"Result: <b>{res['multiplier']}x</b>"
                     summary = f"Multiplier: {res['multiplier']}x | Choice: {choice_arg}"
 
+                _status_hdr = '🎉 <b>YOU WON!</b>' if won else ('🤝 <b>DRAW REFUND</b>' if abs(res['payout'] - res['stake']) < 0.01 else ('⚡ <b>PARTIAL RETURN</b>' if res['payout'] > 0 else '💥 <b>HOUSE WON</b>'))
                 caption = (
-                    f"{'🎉 <b>YOU WON!</b>' if won else '💥 <b>HOUSE WON</b>'} (<code>{g_id.upper()}</code>)\n"
+                    f"{_status_hdr} (<code>{g_id.upper()}</code>)\n"
                     f"• {detail_line}\n"
                     f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
                     f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
@@ -4411,8 +4412,9 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     detail_line = f"Result: <b>{res['multiplier']}x</b>"
                     summary = f"Multiplier: {res['multiplier']}x | Choice: {extra}"
 
+                _status_hdr = '🎉 <b>YOU WON!</b>' if won else ('🤝 <b>DRAW REFUND</b>' if abs(res['payout'] - res['stake']) < 0.01 else ('⚡ <b>PARTIAL RETURN</b>' if res['payout'] > 0 else '💥 <b>HOUSE WON</b>'))
                 caption = (
-                    f"{'🎉 <b>YOU WON!</b>' if won else '💥 <b>HOUSE WON</b>'} (<code>{g_id.upper()}</code>)\n"
+                    f"{_status_hdr} (<code>{g_id.upper()}</code>)\n"
                     f"• {detail_line}\n"
                     f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
                     f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
