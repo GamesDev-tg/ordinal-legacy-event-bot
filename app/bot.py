@@ -1149,7 +1149,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
-            "/credit", "/approve", "/reject", "/housestats", "/setwithdraw", "/setreserve", "/betstats",
+            "/credit", "/approve", "/reject", "/housestats", "/setwithdraw", "/setreserve", "/betstats", "/botstats",
             "/userinfo", "/user", "/setpoints", "/addpoints", "/add",
             "/setwicks", "/resetwicks", "/refillallwicks", "/resetallwicks",
             "/setgharana", "/bypassverify", "/unverify", "/setcaptcha",
@@ -1826,7 +1826,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(chat_id, f"✅ House <b>{col}</b> set to <b>{amt:g}</b>. Max bet limit updated.")
         return
 
-    elif text == "/betstats":
+    elif text in ("/betstats", "/botstats"):
         if not is_admin(user_id):
             await send_telegram_message(chat_id, "⛔ Admin privileges required.")
             return
