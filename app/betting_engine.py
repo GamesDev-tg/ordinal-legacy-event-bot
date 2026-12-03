@@ -309,7 +309,7 @@ def _release_and_settle_pvp(conn, match_row: dict, winner_id: int):
         ww = ensure_wallet(conn, winner_id)
         new_w_lock = max(0.0, _fmt_amt(float(ww[lock_col] or 0.0) - stake))
         new_w_bal = _fmt_amt(float(ww[bal_col] or 0.0) + payout)
-        new_w_won = _fmt_amt(float(ww[won_col] or 0.0) + payout)
+        new_w_won = _fmt_amt(float(ww[won_col] or 0.0) + max(0.0, payout - stake))
         conn.execute(
             f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {won_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
             (new_w_bal, new_w_lock, new_w_won, winner_id)
@@ -366,7 +366,7 @@ def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, s
     net_house_delta = _fmt_amt(stake - payout) # positive if player lost or <1x, negative if player won >1x
 
     new_bal = _fmt_amt(float(pw[bal_col] or 0.0) + payout)
-    new_won = _fmt_amt(float(pw[won_col] or 0.0) + (payout if payout > stake else 0.0))
+    new_won = _fmt_amt(float(pw[won_col] or 0.0) + ((payout - stake) if payout > stake else 0.0))
 
     conn.execute(
         f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {won_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
