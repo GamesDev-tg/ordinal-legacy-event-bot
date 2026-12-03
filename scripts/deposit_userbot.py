@@ -57,9 +57,13 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> 
             f"UPDATE resource_wallets SET {col} = {col} + ?, {tot_col} = {tot_col} + ? WHERE telegram_id = ?",
             (amount, amount, uid),
         )
+        new_bal = conn.execute(
+            f"SELECT {col} FROM resource_wallets WHERE telegram_id = ?",
+            (uid,),
+        ).fetchone()[0]
         conn.execute(
-            "INSERT INTO wallet_ledger (telegram_id, resource_type, amount, tx_type, ref_id, note) VALUES (?, ?, ?, 'deposit', ?, ?)",
-            (uid, res_type, amount, tx_id, f"Auto-credit from @OrdinalLegacybot ({clean_name})"),
+            "INSERT INTO wallet_ledger (telegram_id, resource_type, amount, balance_after, tx_type, ref_id, note) VALUES (?, ?, ?, ?, 'deposit', ?, ?)",
+            (uid, res_type, amount, new_bal, tx_id, f"Auto-credit from @OrdinalLegacybot ({clean_name})"),
         )
         conn.commit()
         log.info("Credited %s %s to user_id=%s (%s) [tx=%s]", amount, res_type, uid, clean_name, tx_id)
