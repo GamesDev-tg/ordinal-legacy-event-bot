@@ -31,3 +31,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 final_rewards_report.csv
+
+*.session
+session.b64
