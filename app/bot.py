@@ -4381,7 +4381,6 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             from app.betting_engine import get_user_wallet_summary
             from app.banner_engine import generate_profile_banner
             w = get_user_wallet_summary(user_id)
-        w["first_name"] = first_name
             conn = get_db_connection()
             played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
             won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
@@ -4524,7 +4523,6 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             from app.betting_engine import get_user_wallet_summary
             from app.banner_engine import generate_profile_banner
             w = get_user_wallet_summary(user_id)
-        w["first_name"] = first_name
             conn = get_db_connection()
             played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
             won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
