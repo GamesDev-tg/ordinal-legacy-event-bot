@@ -624,7 +624,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 }
 
             elif game_type == "wheel":
-                segments = [0.0, 0.0, 0.4, 0.8, 1.1, 1.3, 1.5, 1.9]
+                segments = [0.0, 0.0, 0.0, 0.0, 1.1, 1.3, 1.5, 1.9]
                 idx = secrets.randbelow(len(segments))
                 mult = segments[idx]
                 outcome_detail = {"segments": segments, "landed_index": idx, "multiplier": mult, "won": mult > 1.0}
