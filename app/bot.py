@@ -1601,8 +1601,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 ],
                 [
                     {"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}
-                ],
-                [btn]
+                ]
             ]
         }
         await send_telegram_message(
@@ -4467,8 +4466,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 "inline_keyboard": [
                     [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
                     [{"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
-                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}],
-                    [btn]
+                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}]
                 ]
             }
             await send_telegram_message(chat_id, "🎮 <b>ORDINAL BET ARENA</b>\n\nChoose a game:", games_kb)
@@ -4515,8 +4513,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 "inline_keyboard": [
                     [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
                     [{"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
-                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}],
-                    [btn]
+                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}]
                 ]
             }
             await send_telegram_message(chat_id, "🎰 <b>ORDINAL BET ARENA — ALL 10 GAMES</b>\nSelect a game to play in Telegram:", games_kb)
