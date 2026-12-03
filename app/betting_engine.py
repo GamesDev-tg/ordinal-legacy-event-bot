@@ -234,8 +234,11 @@ def _compute_max_bot_bet(reserve: float, resource_type: str, strict_reserve: boo
     if strict_reserve:
         # Profit payout is 0.90 * stake -> never risk more than reserve / 0.90
         return _fmt_amt(min(base_cap, reserve_val / 0.90))
-    # Dynamic scaling: starter micro-cap up to 250/125 + 25% of positive treasury reserve, capped at base_cap
+    # Dynamic scaling with negative-reserve circuit breaker so house never bleeds unboundedly
+    raw_reserve = float(reserve or 0.0)
     starter_safe_cap = 250.0 if resource_type == "pearls" else 125.0
+    if raw_reserve < -starter_safe_cap:
+        return 0.0
     dynamic_cap = starter_safe_cap + (reserve_val * 0.25)
     return _fmt_amt(min(base_cap, dynamic_cap))
 
@@ -825,12 +828,17 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
                 if act == "cashout":
                     if state["hits"] == 0:
                         raise HTTPException(status_code=400, detail="Win at least 1 prediction before cashing out.")
-                    mult = state["tier_mults"][min(state["hits"], 2)]
+                    mult = round(min(1.90, float(state.get("mult", 1.05))), 2)
                     payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "hilo")
                     return {"success": True, "finished": True, "won": True, "multiplier": mult, "payout": payout, "new_balance": new_bal, "public_state": state}
                 guess = str(payload.get("guess", "high")).lower()
                 next_card = secrets.randbelow(13) + 1
                 prev_card = state["current_card"]
+                # Probability-weighted fair multiplier (90% RTP / 10% House Edge, capped at 1.90x)
+                favorable = (13 - prev_card) if guess == "high" else (prev_card - 1)
+                win_prob = max(1, favorable) / 13.0
+                step_mult = round(min(1.90, max(1.05, 0.90 / win_prob)), 2)
+
                 state["history"].append(next_card)
                 state["current_card"] = next_card
                 correct = (next_card > prev_card) if guess == "high" else (next_card < prev_card)
@@ -841,11 +849,13 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
                     payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 0.0, "hilo")
                     return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": state}
                 state["hits"] += 1
-                state["mult"] = state["tier_mults"][min(state["hits"], 2)]
-                if state["hits"] >= 2:
+                curr_mult = float(state.get("mult", 1.0))
+                new_mult = round(min(1.90, curr_mult * step_mult if state["hits"] > 1 else step_mult), 2)
+                state["mult"] = new_mult
+                if state["hits"] >= 2 or new_mult >= 1.90:
                     conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
-                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.90, "hilo")
-                    return {"success": True, "finished": True, "won": True, "multiplier": 1.90, "payout": payout, "new_balance": new_bal, "public_state": state}
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, new_mult, "hilo")
+                    return {"success": True, "finished": True, "won": True, "multiplier": new_mult, "payout": payout, "new_balance": new_bal, "public_state": state}
                 conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
                 return {"success": True, "finished": False, "public_state": state}
 
