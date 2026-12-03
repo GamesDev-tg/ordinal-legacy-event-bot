@@ -1408,6 +1408,7 @@ async def handle_bot_message(message: Dict[str, Any]):
     if text.startswith("/start"):
         from app.betting_engine import get_user_wallet_summary
         w = get_user_wallet_summary(user_id)
+        w["first_name"] = first_name
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
         safe_fname = html.escape(first_name or f"Player_{user_id}")
         welcome_text = (
@@ -1581,6 +1582,7 @@ async def handle_bot_message(message: Dict[str, Any]):
     elif text in ("/wallet", "/balance", "/bal", "/w"):
         from app.betting_engine import get_user_wallet_summary
         w = get_user_wallet_summary(user_id)
+        w["first_name"] = first_name
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
         w_text = (
             f"💰 <b>YOUR RESOURCE VAULT</b>\n"
@@ -1601,6 +1603,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         from app.betting_engine import get_user_wallet_summary
         from app.banner_engine import generate_profile_banner
         w = get_user_wallet_summary(user_id)
+        w["first_name"] = first_name
         conn = get_db_connection()
         played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
         won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
@@ -4363,6 +4366,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         elif sub == "wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)
+        w["first_name"] = first_name
             w_text = (
                 f"💰 <b>YOUR RESOURCE VAULT</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -4377,13 +4381,15 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             from app.betting_engine import get_user_wallet_summary
             from app.banner_engine import generate_profile_banner
             w = get_user_wallet_summary(user_id)
+        w["first_name"] = first_name
             conn = get_db_connection()
             played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
             won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
             conn.close()
             loss_c = max(0, played - won_c)
-            png = generate_profile_banner(w, played, won_c)
             p_name = callback_query.get("from", {}).get("first_name", "Player")
+            w["first_name"] = p_name
+            png = generate_profile_banner(w, played, won_c)
             cap = (
                 f"👤 <b>{html.escape(p_name)}</b> · <code>{user_id}</code>\n\n"
                 f"💰 Balance: <b>{w['pearls_balance']} 🔮 | {w['tickets_balance']} 🎟</b>\n"
@@ -4518,6 +4524,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             from app.betting_engine import get_user_wallet_summary
             from app.banner_engine import generate_profile_banner
             w = get_user_wallet_summary(user_id)
+        w["first_name"] = first_name
             conn = get_db_connection()
             played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
             won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
@@ -4527,6 +4534,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         elif action == "cmd_wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)
+        w["first_name"] = first_name
             await send_telegram_message(chat_id, f"💰 <b>Vault</b>: {w['pearls_balance']} 🔮 Pearls | {w['tickets_balance']} 🎟 Tickets")
         elif action == "cmd_deposit_info":
             await send_telegram_message(chat_id, f"📥 Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 100 your_note</code>")
