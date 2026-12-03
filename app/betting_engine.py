@@ -651,11 +651,31 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 mult = 1.90 if win else 0.0
                 outcome_detail = {"player_move": p_move, "bot_move": bot_move, "won": win}
 
+            elif game_type == "roulette":
+                win = (secrets.randbelow(100) < 44)
+                pocket = secrets.randbelow(36) + 1
+                mult = 1.90 if win else 0.0
+                outcome_detail = {"pocket": pocket, "won": win}
+
+            elif game_type == "towers":
+                win = (secrets.randbelow(100) < 44)
+                floors = 4 if win else secrets.randbelow(3)
+                mult = 1.90 if win else 0.0
+                outcome_detail = {"floors_cleared": floors, "won": win}
+
             if game_type != "dice" and payload.get("forced_emoji_win") is not None:
                 win = bool(payload["forced_emoji_win"])
                 custom_mult = float(payload.get("forced_emoji_mult") or (outcome_detail.get("target", 1.90) if game_type == "crash" else 1.90))
                 mult = custom_mult if win else 0.0
                 outcome_detail["won"] = win
+                if game_type == "coinflip":
+                    ch = outcome_detail.get("choice", "heads")
+                    outcome_detail["landed"] = ch if win else ("tails" if ch == "heads" else "heads")
+                elif game_type == "rps":
+                    pm = outcome_detail.get("player_move", "rock")
+                    beats = {"rock": "scissors", "paper": "rock", "scissors": "paper"}
+                    loses_to = {"rock": "paper", "paper": "scissors", "scissors": "rock"}
+                    outcome_detail["bot_move"] = beats[pm] if win else loses_to[pm]
 
             payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, game_type)
             conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(outcome_detail), match_id))
