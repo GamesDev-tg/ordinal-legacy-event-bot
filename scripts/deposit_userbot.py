@@ -27,7 +27,7 @@ TRANSFER_RE = re.compile(
 
 def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> bool:
     res_type = "pearls" if resource.lower().startswith("pearl") else "tickets"
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     try:
         # Deduplicate by tx_id in wallet_ledger
