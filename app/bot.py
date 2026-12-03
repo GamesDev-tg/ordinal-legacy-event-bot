@@ -4532,7 +4532,6 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         elif action == "cmd_wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)
-        w["first_name"] = first_name
             await send_telegram_message(chat_id, f"💰 <b>Vault</b>: {w['pearls_balance']} 🔮 Pearls | {w['tickets_balance']} 🎟 Tickets")
         elif action == "cmd_deposit_info":
             await send_telegram_message(chat_id, f"📥 Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 100 your_note</code>")
