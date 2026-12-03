@@ -1,3 +1,4 @@
+import os
 import random
 import json
 import datetime
@@ -232,16 +233,49 @@ async def send_telegram_photo(chat_id: int, photo_bytes: bytes, caption: str, re
     await send_telegram_message(chat_id, caption, reply_markup)
     return True
 
-async def send_telegram_animation(chat_id: int, gif_bytes: bytes):
-    if not settings.BOT_TOKEN or settings.BOT_TOKEN == "your_bot_token_here":
-        return
-    url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/sendAnimation"
-    files = {"animation": ("spin.gif", gif_bytes, "image/gif")}
-    async with httpx.AsyncClient() as client:
-        try:
-            await client.post(url, data={"chat_id": str(chat_id)}, files=files, timeout=10.0)
-        except Exception:
-            pass
+_CACHED_LIVE_LOGO_GIF: Optional[bytes] = None
+
+def get_live_logo_bytes() -> Optional[bytes]:
+    global _CACHED_LIVE_LOGO_GIF
+    if _CACHED_LIVE_LOGO_GIF is not None:
+        return _CACHED_LIVE_LOGO_GIF
+    try:
+        logo_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "assets", "arena_logo_live.gif")
+        if os.path.exists(logo_path):
+            with open(logo_path, "rb") as fh:
+                _CACHED_LIVE_LOGO_GIF = fh.read()
+                return _CACHED_LIVE_LOGO_GIF
+        from app.banner_engine import generate_live_logo_gif
+        _CACHED_LIVE_LOGO_GIF = generate_live_logo_gif()
+        return _CACHED_LIVE_LOGO_GIF
+    except Exception as e:
+        print(f"[LIVE_LOGO_LOAD_ERROR]: {e}")
+        return None
+
+async def send_telegram_animation(chat_id: int, gif_bytes: bytes, caption: str = "", reply_markup: dict = None, filename: str = "arena_live.gif") -> bool:
+    if is_mock_token():
+        if caption:
+            await send_telegram_message(chat_id, caption, reply_markup)
+        return True
+    try:
+        import json as _json
+        url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/sendAnimation"
+        data = {"chat_id": str(chat_id)}
+        if caption:
+            data["caption"] = format_to_telegram_html(caption)[:1024]
+            data["parse_mode"] = ParseMode.HTML.value
+        if reply_markup:
+            data["reply_markup"] = _json.dumps(reply_markup)
+        files = {"animation": (filename, gif_bytes, "image/gif")}
+        client = get_async_http_client()
+        resp = await client.post(url, data=data, files=files)
+        if resp.status_code == 200 and resp.json().get("ok"):
+            return True
+    except Exception as e:
+        print(f"[SEND_ANIMATION_FALLBACK]: {e}")
+    if caption:
+        await send_telegram_message(chat_id, caption, reply_markup)
+    return True
 
 
 async def send_telegram_dice(chat_id: int, emoji: str = "🎲") -> Optional[int]:
@@ -1436,20 +1470,26 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Open'}\n\n"
             f"🎮 <i>Tap below to enter the 10-Game Betting Arena or manage deposits!</i>"
         )
+        app_btn = {"text": "⚡ Open 10-Game Mini-App & Vault", "web_app": {"url": webapp_url}} if is_private else {"text": "⚡ Open 10-Game Mini-App & Vault", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
         keyboard = {
             "inline_keyboard": [
-                [{"text": "⚡ Open Bet Arena & Vault (Mini-App)", "web_app": {"url": webapp_url}}],
+                [{"text": "🎰 Play Live Games in Chat", "callback_data": "bet_menu:all"}],
+                [app_btn],
                 [
-                    {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
-                    {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
+                    {"text": "📥 Deposit", "callback_data": f"cmd_deposit_info:{user_id}"},
+                    {"text": "💰 Wallet", "callback_data": f"cmd_wallet:{user_id}"},
+                    {"text": "👤 Profile", "callback_data": f"cmd_profile:{user_id}"}
                 ],
                 [
-                    {"text": "👤 My Profile Card", "callback_data": f"cmd_profile:{user_id}"},
-                    {"text": "📖 How to Play & Rules", "callback_data": f"cmd_bet_help:{user_id}"}
+                    {"text": "📜 Official Rules & Payouts", "callback_data": f"cmd_bet_help:{user_id}"}
                 ]
             ]
         }
-        await send_telegram_message(chat_id, welcome_text, keyboard)
+        logo_bytes = get_live_logo_bytes()
+        if logo_bytes:
+            await send_telegram_animation(chat_id, logo_bytes, welcome_text, keyboard, filename="ordinal_arena_logo.gif")
+        else:
+            await send_telegram_message(chat_id, welcome_text, keyboard)
         return
 
     elif text in ("/bet", "/b", "/arena") or text.startswith(("/bet ", "/b ", "/arena ", "/wheel", "/crash")) or (len(text.split()) >= 2 and text.split()[0].lower() in ("/dice", "/flip", "/coin", "/rps") and text.split()[1].lower() in ("p", "pearl", "pearls", "t", "ticket", "tickets", "pvp")):
@@ -1575,12 +1615,9 @@ async def handle_bot_message(message: Dict[str, Any]):
                     f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
                 )
                 try:
-                    from app.banner_engine import generate_dice_result_banner, generate_game_result_banner
-                    if g_id == "dice":
-                        png = generate_dice_result_banner(first_name, res_t, res["stake"], res["payout"], won, out)
-                    else:
-                        png = generate_game_result_banner(g_id, first_name, res_t, res["stake"], res["payout"], res["multiplier"], summary, out)
-                    await send_telegram_photo(chat_id, png, caption, rep_kb)
+                    from app.banner_engine import generate_live_game_result_gif
+                    gif = generate_live_game_result_gif(g_id, first_name, res_t, res["stake"], res["payout"], res["multiplier"], summary, out)
+                    await send_telegram_animation(chat_id, gif, caption, rep_kb, filename=f"{g_id}_result.gif")
                 except Exception:
                     await send_telegram_message(chat_id, caption, rep_kb)
             except Exception as e:
@@ -1596,22 +1633,32 @@ async def handle_bot_message(message: Dict[str, Any]):
                     {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}
                 ],
                 [
+                    {"text": "💣 Live Mines", "callback_data": "bet_menu:mines"},
+                    {"text": "🃏 Live Hi-Lo", "callback_data": "bet_menu:hilo"}
+                ],
+                [
                     {"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"},
                     {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}
                 ],
                 [
-                    {"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}
-                ]
+                    {"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"},
+                    {"text": "📜 Rules & Odds", "callback_data": f"cmd_bet_help:{user_id}"}
+                ],
+                [btn]
             ]
         }
-        await send_telegram_message(
-            chat_id,
-            "🎰 <b>ORDINAL BET ARENA — ALL 10 GAMES</b>\n\n"
-            "Tap any game below to play directly in Telegram, or use <code>/b &lt;game&gt; &lt;p|t&gt; &lt;amt&gt;</code>:\n"
-            "• <b>p</b> = 🔮 Pearls (Min 100) | <b>t</b> = 🎟 Tickets (Min 50)\n"
-            "• <code>/b pvp dice p 100 h</code> (1.80x Open Group Duel!)",
-            games_kb
+        hub_cap = (
+            "🎰 <b>ORDINAL BET ARENA — LIVE GAMES</b>\n\n"
+            "Tap any game below to play live inside Telegram (including interactive <b>Mines</b> &amp; <b>Hi-Lo</b>!), or type:\n"
+            "• <code>/dice p 100 h</code> · <code>/flip p 100 heads</code> · <code>/crash p 100 1.5</code>\n"
+            "• <code>/b pvp dice p 100 h</code> (1.80x Open Group Duel!)\n"
+            "• <b>p</b> = 🔮 Pearls (Min 100) | <b>t</b> = 🎟 Tickets (Min 50)"
         )
+        logo_bytes = get_live_logo_bytes()
+        if logo_bytes:
+            await send_telegram_animation(chat_id, logo_bytes, hub_cap, games_kb, filename="ordinal_arena_logo.gif")
+        else:
+            await send_telegram_message(chat_id, hub_cap, games_kb)
         return
 
     elif text in ("/wallet", "/balance", "/bal", "/w"):
@@ -1880,7 +1927,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             )
             bet_hub_kb = {
                 "inline_keyboard": [
-                    [{"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}}],
+                    [{"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}} if is_private else {"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}],
                     [
                         {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
                         {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
@@ -4360,7 +4407,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
     PUBLIC_GROUP_ACTIONS = {
         "claim_diya", "flash_diya", "trivia_ans", "open_box",
         "accept_duel", "switch_fest", "cmd_fest_menu", "cmd_arcade",
-        "pvp_accept_bet", "pvp_cancel_bet",
+        "pvp_accept_bet", "pvp_cancel_bet", "bet_menu", "bet_rules", "hub", "noop",
         "play_dice_ai", "play_rps_ai", "rps_ai", "play_coin_ai", "coin_ai", "menu_pvp",
         "ludo_prompt", "ludo_create", "ludo_join", "ludo_ai", "ludo_start", "ludo_roll", "ludo_move", "ludo_refresh", "ludo_new", "ludo_exit",
         "c4_prompt", "c4_drop", "c4_new", "c4_refresh", "c4_join", "c4_ai", "c4_rematch",
@@ -4446,12 +4493,9 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 )
                 p_name = callback_query.get("from", {}).get("first_name", "Player")
                 try:
-                    from app.banner_engine import generate_dice_result_banner, generate_game_result_banner
-                    if g_id == "dice":
-                        png = generate_dice_result_banner(p_name, res_t, res["stake"], res["payout"], won, out)
-                    else:
-                        png = generate_game_result_banner(g_id, p_name, res_t, res["stake"], res["payout"], res["multiplier"], summary, out)
-                    await send_telegram_photo(chat_id, png, caption, rep_kb)
+                    from app.banner_engine import generate_live_game_result_gif
+                    gif = generate_live_game_result_gif(g_id, p_name, res_t, res["stake"], res["payout"], res["multiplier"], summary, out)
+                    await send_telegram_animation(chat_id, gif, caption, rep_kb, filename=f"{g_id}_result.gif")
                 except Exception:
                     await send_telegram_message(chat_id, caption, rep_kb)
             except Exception as e:
@@ -4505,6 +4549,223 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             await send_telegram_photo(chat_id, png, cap, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "💰 Wallet", "callback_data": "hub:wallet"}]]})
         return
 
+    if action == "noop":
+        return
+
+    if action == "bet_rules":
+        g_id = parts[1] if len(parts) > 1 else "all"
+        rules_map = {
+            "coinflip": (
+                "🪙 <b>CYBER COINFLIP — RULES &amp; PAYOUTS</b>\n"
+                "• Pick <b>HEADS</b> or <b>TAILS</b> and stake Pearls (min 100) or Tickets (min 50).\n"
+                "• Server CSPRNG flips the coin (44% vs House Bot).\n"
+                "• <b>Win Payout</b>: <b>1.90x</b> (+90% profit) vs Bot | <b>1.80x</b> in PvP."
+            ),
+            "dice": (
+                "🎲 <b>1d6 DICE — RULES &amp; PAYOUTS</b>\n"
+                "• Live Telegram 🎲 rolls 1–6.\n"
+                "• <b>HIGH</b> wins on 4, 5, 6 | <b>LOW</b> wins on 1, 2, 3.\n"
+                "• <b>ODD</b> wins on 1, 3, 5 | <b>EVEN</b> wins on 2, 4, 6.\n"
+                "• <b>Win Payout</b>: <b>1.90x</b> vs Bot | <b>1.80x</b> in PvP."
+            ),
+            "mines": (
+                "💣 <b>LIVE CYBER MINES — RULES &amp; PAYOUTS</b>\n"
+                "• 25-tile grid with <b>6 hidden mines</b>.\n"
+                "• Tap safe tiles to reveal 💎 Gems: <b>1 Gem = 1.20x</b>, <b>2 Gems = 1.50x</b>, <b>3 Gems = 1.90x</b> (auto-win!).\n"
+                "• Tap <b>💰 Cashout</b> anytime after 1+ Gem to lock your payout. Hit a 💣 Mine = 0x."
+            ),
+            "hilo": (
+                "🃏 <b>LIVE HI-LO CARD PREDICT — RULES &amp; PAYOUTS</b>\n"
+                "• A card (A=1 to K=13) is dealt. Predict if the next card is <b>HIGHER</b> or <b>LOWER</b>.\n"
+                "• Multipliers scale fairly with exact card probability (up to <b>1.90x</b> max).\n"
+                "• Cash out after 1 correct hit, or win 2 hits in a row for automatic payout!"
+            ),
+            "wheel": (
+                "🎡 <b>NEON RISK WHEEL — RULES &amp; PAYOUTS</b>\n"
+                "• 8 equal segments: <code>0x, 0x, 0.4x, 0.8x, 1.1x, 1.3x, 1.5x, 1.9x</code>.\n"
+                "• Partial returns (0.4x / 0.8x) credit back cleanly as <b>PARTIAL RETURN</b>."
+            ),
+            "crash": (
+                "🚀 <b>SATOSHI CRASH — RULES &amp; PAYOUTS</b>\n"
+                "• Set a target multiplier (1.10x to 1.90x).\n"
+                "• If the rocket reaches your target before crashing, you win <b>Target × Stake</b>!\n"
+                "• If it crashes below your target, the house wins."
+            ),
+            "rps": (
+                "✊ <b>RPS CLASH — RULES &amp; PAYOUTS</b>\n"
+                "• Choose <b>Rock</b>, <b>Paper</b>, or <b>Scissors</b>.\n"
+                "• Decisive round vs House Bot (44% win chance) pays <b>1.90x</b> | PvP pays <b>1.80x</b>."
+            ),
+        }
+        r_txt = rules_map.get(g_id, "📜 Use /bet to browse all games. Bot wins pay up to 1.90x; PvP duels pay 1.80x.")
+        await send_telegram_message(chat_id, r_txt, {"inline_keyboard": [[{"text": f"🎮 Play {g_id.upper()}", "callback_data": f"bet_menu:{g_id}"}, {"text": "⬅️ All Games", "callback_data": "bet_menu:all"}]]})
+        return
+
+    if action == "bet_mines_start":
+        if len(parts) >= 4:
+            res_t = "pearls" if parts[2] == "p" else "tickets"
+            amt = float(parts[3])
+            try:
+                from app.betting_engine import start_stateful_bot_game
+                st = start_stateful_bot_game(user_id, "mines", res_t, amt)
+                mid = st["match_id"]
+                icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+                grid_rows = []
+                for r in range(5):
+                    row_btns = []
+                    for c in range(5):
+                        idx = r * 5 + c
+                        row_btns.append({"text": "⬜", "callback_data": f"bet_mines_pick:{user_id}:{mid}:{idx}"})
+                    grid_rows.append(row_btns)
+                grid_rows.append([{"text": "📜 Rules", "callback_data": "bet_rules:mines"}])
+                await send_telegram_message(
+                    chat_id,
+                    f"💣 <b>LIVE CYBER MINES ({mid})</b>\n"
+                    f"• Stake: <b>{amt:g} {icon}</b> | Hidden Mines: <b>6</b>\n"
+                    f"• Gems Found: <b>0/3</b> | Next: <b>1.20x → 1.50x → 1.90x</b>\n\n"
+                    f"<i>Tap a tile below to uncover a 💎 Gem!</i>",
+                    {"inline_keyboard": grid_rows}
+                )
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+        return
+
+    if action in ("bet_mines_pick", "bet_mines_cash"):
+        if len(parts) >= 3:
+            mid = parts[2]
+            msg_id = callback_query.get("message", {}).get("message_id", 0)
+            try:
+                from app.betting_engine import action_stateful_bot_game
+                pl = {"action": "cashout"} if action == "bet_mines_cash" else {"action": "reveal", "tile": int(parts[3])}
+                res = action_stateful_bot_game(user_id, mid, pl)
+                ps = res["public_state"]
+                revealed = set(ps.get("revealed", []))
+                mines_set = set(ps.get("mines", []))
+                hits = len(revealed)
+                mult = ps.get("mult", res.get("multiplier", 1.0))
+
+                grid_rows = []
+                for r in range(5):
+                    row_btns = []
+                    for c in range(5):
+                        idx = r * 5 + c
+                        if idx in mines_set:
+                            lbl = "💥" if (not res.get("won") and action == "bet_mines_pick" and idx == int(parts[3])) else "💣"
+                            row_btns.append({"text": lbl, "callback_data": "noop"})
+                        elif idx in revealed:
+                            row_btns.append({"text": "💎", "callback_data": "noop"})
+                        else:
+                            row_btns.append({"text": "⬜", "callback_data": "noop" if res.get("finished") else f"bet_mines_pick:{user_id}:{mid}:{idx}"})
+                    grid_rows.append(row_btns)
+
+                if res.get("finished"):
+                    won = res.get("won", False)
+                    grid_rows.append([
+                        {"text": "💣 Play Mines Again", "callback_data": "bet_menu:mines"},
+                        {"text": "🎮 All Games", "callback_data": "bet_menu:all"}
+                    ])
+                    txt = (
+                        f"{'🎉 <b>MINES VICTORY!</b>' if won else '💥 <b>BOOM! HIT A MINE</b>'} (<code>{mid}</code>)\n"
+                        f"• Gems Cleared: <b>{hits}/3</b> | Multiplier: <b>{res.get('multiplier', 0)}x</b>\n"
+                        f"• Payout: <b>{res.get('payout', 0)}</b> | 💰 New Balance: <b>{res.get('new_balance')}</b>"
+                    )
+                else:
+                    grid_rows.append([{"text": f"💰 CASHOUT NOW ({mult}x)", "callback_data": f"bet_mines_cash:{user_id}:{mid}"}])
+                    txt = (
+                        f"💣 <b>LIVE CYBER MINES ({mid})</b>\n"
+                        f"• Gems Found: <b>{hits}/3</b> | Current Multiplier: <b>{mult}x</b>\n"
+                        f"<i>Pick another tile for higher multiplier or tap Cashout!</i>"
+                    )
+                if msg_id:
+                    await edit_telegram_message(chat_id, msg_id, txt, {"inline_keyboard": grid_rows})
+                else:
+                    await send_telegram_message(chat_id, txt, {"inline_keyboard": grid_rows})
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+        return
+
+    if action == "bet_hilo_start":
+        if len(parts) >= 4:
+            res_t = "pearls" if parts[2] == "p" else "tickets"
+            amt = float(parts[3])
+            try:
+                from app.betting_engine import start_stateful_bot_game
+                st = start_stateful_bot_game(user_id, "hilo", res_t, amt)
+                mid = st["match_id"]
+                card = st["public_state"]["current_card"]
+                card_names = {1: "A", 11: "J", 12: "Q", 13: "K"}
+                c_str = card_names.get(card, str(card))
+                icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+                hi_mult = round(min(1.90, max(1.05, 0.90 / (max(1, 13 - card) / 13.0))), 2)
+                lo_mult = round(min(1.90, max(1.05, 0.90 / (max(1, card - 1) / 13.0))), 2)
+                kb = {
+                    "inline_keyboard": [
+                        [
+                            {"text": f"⬆️ HIGHER ({hi_mult}x)", "callback_data": f"bet_hilo_guess:{user_id}:{mid}:high"},
+                            {"text": f"⬇️ LOWER ({lo_mult}x)", "callback_data": f"bet_hilo_guess:{user_id}:{mid}:low"}
+                        ],
+                        [{"text": "📜 Rules", "callback_data": "bet_rules:hilo"}]
+                    ]
+                }
+                await send_telegram_message(
+                    chat_id,
+                    f"🃏 <b>LIVE HI-LO CARD ARENA ({mid})</b>\n"
+                    f"• Stake: <b>{amt:g} {icon}</b> | Streak: <b>0/2</b>\n"
+                    f"• Current Card: <b>[ {c_str} ]</b> (Value: {card}/13)\n\n"
+                    f"<i>Will the next card be HIGHER or LOWER?</i>",
+                    kb
+                )
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+        return
+
+    if action in ("bet_hilo_guess", "bet_hilo_cash"):
+        if len(parts) >= 3:
+            mid = parts[2]
+            msg_id = callback_query.get("message", {}).get("message_id", 0)
+            try:
+                from app.betting_engine import action_stateful_bot_game
+                pl = {"action": "cashout"} if action == "bet_hilo_cash" else {"action": "guess", "guess": parts[3]}
+                res = action_stateful_bot_game(user_id, mid, pl)
+                ps = res["public_state"]
+                card = ps["current_card"]
+                card_names = {1: "A", 11: "J", 12: "Q", 13: "K"}
+                hist_str = " → ".join(card_names.get(x, str(x)) for x in ps.get("history", [card]))
+                if res.get("finished"):
+                    won = res.get("won", False)
+                    kb = {"inline_keyboard": [[{"text": "🃏 Play Hi-Lo Again", "callback_data": "bet_menu:hilo"}, {"text": "🎮 All Games", "callback_data": "bet_menu:all"}]]}
+                    txt = (
+                        f"{'🎉 <b>HI-LO VICTORY!</b>' if won else '💥 <b>WRONG CALL — HOUSE WON</b>'} (<code>{mid}</code>)\n"
+                        f"• Cards: <code>{hist_str}</code>\n"
+                        f"• Payout: <b>{res.get('payout', 0)} ({res.get('multiplier', 0)}x)</b> | 💰 New Balance: <b>{res.get('new_balance')}</b>"
+                    )
+                else:
+                    mult = ps.get("mult", 1.05)
+                    hi_mult = round(min(1.90, max(1.05, 0.90 / (max(1, 13 - card) / 13.0))), 2)
+                    lo_mult = round(min(1.90, max(1.05, 0.90 / (max(1, card - 1) / 13.0))), 2)
+                    kb = {
+                        "inline_keyboard": [
+                            [
+                                {"text": f"⬆️ HIGHER ({hi_mult}x)", "callback_data": f"bet_hilo_guess:{user_id}:{mid}:high"},
+                                {"text": f"⬇️ LOWER ({lo_mult}x)", "callback_data": f"bet_hilo_guess:{user_id}:{mid}:low"}
+                            ],
+                            [{"text": f"💰 CASHOUT NOW ({mult}x)", "callback_data": f"bet_hilo_cash:{user_id}:{mid}"}]
+                        ]
+                    }
+                    txt = (
+                        f"🃏 <b>LIVE HI-LO CARD ARENA ({mid})</b>\n"
+                        f"• Cards: <code>{hist_str}</code>\n"
+                        f"• Streak: <b>{ps.get('hits', 1)}/2</b> | Current Payout: <b>{mult}x</b>\n\n"
+                        f"<i>Go for Hit #2 (up to 1.90x) or Cashout now!</i>"
+                    )
+                if msg_id:
+                    await edit_telegram_message(chat_id, msg_id, txt, kb)
+                else:
+                    await send_telegram_message(chat_id, txt, kb)
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+        return
+
     if action == "bet_menu":
         g_id = parts[1] if len(parts) > 1 else "all"
         if g_id == "all":
@@ -4512,11 +4773,35 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             games_kb = {
                 "inline_keyboard": [
                     [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
+                    [{"text": "💣 Live Mines", "callback_data": "bet_menu:mines"}, {"text": "🃏 Live Hi-Lo", "callback_data": "bet_menu:hilo"}],
                     [{"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
-                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}]
+                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}, {"text": "📜 Rules & Odds", "callback_data": f"cmd_bet_help:{user_id}"}],
+                    [btn]
                 ]
             }
-            await send_telegram_message(chat_id, "🎰 <b>ORDINAL BET ARENA — ALL 10 GAMES</b>\nSelect a game to play in Telegram:", games_kb)
+            await send_telegram_message(chat_id, "🎰 <b>ORDINAL BET ARENA — LIVE GAMES</b>\nSelect a game to play directly in Telegram:", games_kb)
+            return
+
+        if g_id in ("mines", "hilo"):
+            cb_prefix = "bet_mines_start" if g_id == "mines" else "bet_hilo_start"
+            rows = [
+                [
+                    {"text": "🔮 100 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:100"},
+                    {"text": "🔮 250 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:250"},
+                    {"text": "🔮 500 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:500"}
+                ],
+                [
+                    {"text": "🎟 50 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:50"},
+                    {"text": "🎟 100 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:100"},
+                    {"text": "🎟 250 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:250"}
+                ],
+                [
+                    {"text": "📜 Rules & Payouts", "callback_data": f"bet_rules:{g_id}"},
+                    {"text": "⬅️ All Games", "callback_data": "bet_menu:all"}
+                ]
+            ]
+            desc = "Uncover up to 3 💎 Gems (1.2x / 1.5x / 1.9x) and avoid 6 💣 Mines!" if g_id == "mines" else "Predict Higher/Lower cards with fair dynamic odds up to 1.90x!"
+            await send_telegram_message(chat_id, f"🎮 <b>LIVE {g_id.upper()} — SELECT STAKE</b>\n{desc}", {"inline_keyboard": rows})
             return
 
         default_choice = "high" if g_id == "dice" else ("heads" if g_id == "coinflip" else ("rock" if g_id == "rps" else "1.5"))
@@ -4551,7 +4836,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             {"text": "🎟 100", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:100:{default_choice}"},
             {"text": "🎟 250", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:250:{default_choice}"}
         ])
-        rows.append([{"text": "⬅️ All 10 Games", "callback_data": "bet_menu:all"}])
+        rows.append([{"text": "📜 Rules & Payouts", "callback_data": f"bet_rules:{g_id}"}, {"text": "⬅️ All Games", "callback_data": "bet_menu:all"}])
         await send_telegram_message(
             chat_id,
             f"🎮 <b>{g_id.upper()} — TELEGRAM QUICK PLAY</b>\nTap a bet below to play immediately:",
@@ -4638,7 +4923,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             w = get_user_wallet_summary(user_id)
             await send_telegram_message(chat_id, f"💰 <b>Vault</b>: {w['pearls_balance']} 🔮 Pearls | {w['tickets_balance']} 🎟 Tickets")
         elif action == "cmd_deposit_info":
-            await send_telegram_message(chat_id, f"📥 Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 100 your_note</code>")
+            await send_telegram_message(chat_id, f"📥 Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 500 your_note</code> or <code>/deposit tickets 250 your_note</code> (Min: 500 🔮 / 250 🎟)")
         else:
             await send_telegram_message(
                 chat_id,
