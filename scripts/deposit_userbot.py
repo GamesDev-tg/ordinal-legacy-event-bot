@@ -70,7 +70,19 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> 
 
 async def main():
     client = TelegramClient(SESSION_PATH, API_ID, API_HASH)
-    await client.start()
+    await client.connect()
+    if not await client.is_user_authorized():
+        qr = await client.qr_login()
+        print("\nScan this QR code in Telegram (Settings -> Devices -> Link Desktop Device):")
+        try:
+            import qrcode
+            q = qrcode.QRCode(border=1)
+            q.add_data(qr.url)
+            q.make(fit=True)
+            q.print_ascii(invert=True)
+        except ImportError:
+            print(f"Open or encode this URL as QR: {qr.url}")
+        await qr.wait()
     log.info("Read-only deposit listener started. Waiting for @OrdinalLegacybot transfers...")
 
     @client.on(events.NewMessage(incoming=True))
