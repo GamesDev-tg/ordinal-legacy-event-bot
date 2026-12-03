@@ -162,11 +162,36 @@ def generate_game_result_banner(game_type: str, player_name: str, res_type: str,
 
     draw.text((46, 114), f"Player: {clean_p[:22]}   |   Stake: {stake:g} {res_label}", fill="#CBD5E1", font=f_sub)
 
-    _draw_rounded_rect(draw, [36, 150, W - 36, 256], radius=16, fill="#111C33", outline="#334155", width=2)
-    draw.text((56, 168), summary[:50], fill="#F8FAFC", font=f_big)
+    _draw_rounded_rect(draw, [36, 150, W - 190, 256], radius=16, fill="#111C33", outline="#334155", width=2)
+    draw.text((56, 168), summary[:38], fill="#F8FAFC", font=f_big)
     net_diff = payout - stake
     net_str = f"+{net_diff:g}" if net_diff >= 0 else f"{net_diff:g}"
-    draw.text((56, 214), f"Payout: {payout:g} {res_label} ({mult}x)   |   Net: {net_str} {res_label}", fill="#10B981" if won else "#FCA5A5", font=f_sub)
+    draw.text((56, 214), f"Payout: {payout:g} {res_label} ({mult}x)  |  Net: {net_str}", fill="#10B981" if won else "#FCA5A5", font=f_sub)
+
+    # Custom Game Artwork on the right
+    ax, ay = W - 110, 203
+    g = game_type.lower()
+    if g in ("roulette", "wheel"):
+        for r, col in [(46, "#F59E0B"), (36, "#EF4444"), (24, "#10B981"), (10, "#F8FAFC")]:
+            draw.ellipse([ax - r, ay - r, ax + r, ay + r], outline=col, width=4)
+    elif g == "towers":
+        for row_i in range(4):
+            for col_i in range(3):
+                bx = (W - 160) + col_i * 34
+                by = 158 + row_i * 23
+                fill_c = "#10B981" if (won and row_i >= 1 and col_i == 1) else ("#EF4444" if (not won and row_i == 2 and col_i == 1) else "#1E293B")
+                _draw_rounded_rect(draw, [bx, by, bx + 28, by + 18], radius=4, fill=fill_c, outline="#475569", width=1)
+    elif g == "crash":
+        pts = [(W - 165, 240), (W - 135, 225), (W - 105, 195), (W - 65, 162)]
+        draw.line(pts, fill=border, width=4)
+        draw.ellipse([W - 71, 156, W - 59, 168], fill="#F59E0B")
+    elif g == "coinflip":
+        draw.ellipse([ax - 40, ay - 40, ax + 40, ay + 40], fill="#78350F", outline="#F59E0B", width=4)
+        draw.text((ax - 12, ay - 16), "O", fill="#FDE68A", font=f_title)
+    else:
+        _draw_rounded_rect(draw, [W - 165, 160, W - 55, 246], radius=12, fill="#064E3B", outline="#10B981", width=3)
+        draw.line([(W - 110, 160), (W - 110, 246)], fill="#34D399", width=2)
+        draw.ellipse([ax - 12, ay - 12, ax + 12, ay + 12], fill="#FFFFFF")
 
     draw.text((46, 286), "Ordinal Legacy Bet Arena  •  Provably Fair", fill="#64748B", font=f_sub)
 
