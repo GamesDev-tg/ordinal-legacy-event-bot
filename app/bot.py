@@ -2171,6 +2171,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             res = admin_credit_user_resource(t_uid, r_type, amt, user_id, "Admin Direct Credit")
             icon = settings.SUPPORTED_RESOURCES[r_type]["icon"]
             await send_telegram_message(chat_id, f"✅ Credited <b>{amt} {icon} {r_type}</b> to <code>{t_uid}</code>. New balance: <code>{res['new_balance']} {icon}</code>")
+            send_bot_log_sync(f"🏦 <b>[ADMIN CREDIT]</b> Admin <code>{user_id}</code> credited <b>+{amt} {icon} {r_type}</b> to <code>{t_uid}</code> | New Bal: <b>{res['new_balance']} {icon}</b>")
             try:
                 await send_telegram_message(t_uid, f"🎉 <b>Vault Credited!</b>\nAn admin verified your deposit: <b>+{amt} {icon} {r_type.title()}</b> added to your Bet Arena Vault!")
             except Exception:
