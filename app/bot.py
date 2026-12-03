@@ -1509,9 +1509,9 @@ async def handle_bot_message(message: Dict[str, Any]):
                         payload["forced_roll"] = live_val
                     elif g_id == "rps":
                         payload["forced_emoji_win"] = live_val >= 4
-                        payload["forced_emoji_mult"] = 1.65
-                    elif g_id == "coinflip":
-                        payload["forced_emoji_win"] = (live_val % 2 == 0)
+                        payload["forced_emoji_mult"] = 1.50
+                    elif g_id in ("coinflip", "roulette", "wheel", "towers"):
+                        payload["forced_emoji_win"] = live_val >= 5
                     else:
                         payload["forced_emoji_win"] = live_val >= 4
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
@@ -1523,11 +1523,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 double_amt = round(amt * 2, 2)
                 rep_kb = {
                     "inline_keyboard": [
-                        [
-                            {"text": f"🔄 Play Again ({amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{amt:g}:{choice_arg}"},
-                            {"text": f"⚡ 2x Bet ({double_amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{double_amt:g}:{choice_arg}"}
-                        ],
-                        [{"text": "🎮 All 10 Games", "callback_data": "bet_menu:all"}]
+                        [{"text": "🎮 All Games", "callback_data": "bet_menu:all"}]
                     ]
                 }
                 caption = (
@@ -4342,9 +4338,9 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                         payload["forced_roll"] = live_val
                     elif g_id == "rps":
                         payload["forced_emoji_win"] = live_val >= 4
-                        payload["forced_emoji_mult"] = 1.65
-                    elif g_id == "coinflip":
-                        payload["forced_emoji_win"] = (live_val % 2 == 0)
+                        payload["forced_emoji_mult"] = 1.50
+                    elif g_id in ("coinflip", "roulette", "wheel", "towers"):
+                        payload["forced_emoji_win"] = live_val >= 5
                     else:
                         payload["forced_emoji_win"] = live_val >= 4
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
@@ -4354,11 +4350,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 double_amt = round(amt * 2, 2)
                 rep_kb = {
                     "inline_keyboard": [
-                        [
-                            {"text": f"🔄 Play Again ({amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{parts[3]}:{amt:g}:{extra}"},
-                            {"text": f"⚡ 2x Bet ({double_amt:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{parts[3]}:{double_amt:g}:{extra}"}
-                        ],
-                        [{"text": "🎮 All 10 Games", "callback_data": "bet_menu:all"}]
+                        [{"text": "🎮 All Games", "callback_data": "bet_menu:all"}]
                     ]
                 }
                 caption = (

@@ -136,27 +136,39 @@ def generate_dice_result_banner(player_name: str, res_type: str, stake: float, p
     return buf.getvalue()
 
 def generate_game_result_banner(game_type: str, player_name: str, res_type: str, stake: float, payout: float, mult: float, summary: str) -> bytes:
+    import unicodedata
     W, H = 800, 340
     won = payout > stake
     border = "#10B981" if won else "#EF4444"
-    img = Image.new("RGB", (W, H), "#070B14")
+    img = Image.new("RGB", (W, H), "#060913")
     draw = ImageDraw.Draw(img)
 
-    _draw_rounded_rect(draw, [12, 12, W - 12, H - 12], radius=22, fill="#0D1424", outline=border, width=4)
+    _draw_rounded_rect(draw, [12, 12, W - 12, H - 12], radius=24, fill="#0D1426", outline=border, width=4)
+    _draw_rounded_rect(draw, [28, 28, W - 28, 96], radius=14, fill="#131D36", outline="#1E293B", width=2)
 
-    f_title = _get_font(32)
-    f_big = _get_font(26)
+    f_title = _get_font(30)
+    f_big = _get_font(28)
     f_sub = _get_font(18)
 
+    clean_p = unicodedata.normalize("NFKD", str(player_name or "")).encode("ascii", "ignore").decode("ascii").strip() or "Player"
     res_label = "PEARLS" if res_type == "pearls" else "TICKETS"
-    draw.text((40, 34), f"{game_type.upper()} • {'VICTORY!' if won else 'ROUND RESULT'}", fill=border, font=f_title)
-    draw.text((40, 82), f"Player: {player_name[:22]}  |  Stake: {stake:g} {res_label}", fill="#CBD5E1", font=f_sub)
+    draw.text((46, 44), f"{game_type.upper()} ARENA", fill="#F8FAFC", font=f_title)
 
-    _draw_rounded_rect(draw, [36, 125, W - 36, 235], radius=14, fill="#111C33", outline="#334155", width=2)
-    draw.text((56, 152), summary[:52], fill="#F8FAFC", font=f_big)
-    draw.text((56, 196), f"Payout: {payout:g} {res_label} ({mult}x)", fill="#10B981" if won else "#FCA5A5", font=f_sub)
+    # Status pill badge on top right
+    badge_bg = "#064E3B" if won else "#7F1D1D"
+    badge_txt = "WIN" if won else "LOSS"
+    _draw_rounded_rect(draw, [W - 150, 38, W - 44, 84], radius=12, fill=badge_bg, outline=border, width=2)
+    draw.text((W - 118, 48), badge_txt, fill=border, font=f_big)
 
-    draw.text((40, 278), "Ordinal Legacy Bet Arena  •  PvP 1.80x  •  Bot 1.90x", fill="#64748B", font=f_sub)
+    draw.text((46, 114), f"Player: {clean_p[:22]}   |   Stake: {stake:g} {res_label}", fill="#CBD5E1", font=f_sub)
+
+    _draw_rounded_rect(draw, [36, 150, W - 36, 256], radius=16, fill="#111C33", outline="#334155", width=2)
+    draw.text((56, 168), summary[:50], fill="#F8FAFC", font=f_big)
+    net_diff = payout - stake
+    net_str = f"+{net_diff:g}" if net_diff >= 0 else f"{net_diff:g}"
+    draw.text((56, 214), f"Payout: {payout:g} {res_label} ({mult}x)   |   Net: {net_str} {res_label}", fill="#10B981" if won else "#FCA5A5", font=f_sub)
+
+    draw.text((46, 286), "Ordinal Legacy Bet Arena  •  Provably Fair", fill="#64748B", font=f_sub)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
