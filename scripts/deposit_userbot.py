@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""
+Read-only Telethon listener for @OrdinaL_Finance (OL Finance).
+Passively listens for @OrdinalLegacybot transfer confirmations:
+  "<Name> sent <amount> <pearls|tickets> to OL Finance" (or "Hang")
+and credits the matching user's Vault in ordinal_event.db without sending any Telegram messages.
+"""
+import os
+import re
+import sqlite3
+import logging
+from telethon import TelegramClient, events
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+log = logging.getLogger("deposit_userbot")
+
+API_ID = int(os.environ["TG_API_ID"])
+API_HASH = os.environ["TG_API_HASH"]
+SESSION_PATH = os.environ.get("TG_SESSION_PATH", "ol_finance_readonly")
+DB_PATH = os.environ.get("DB_PATH", "ordinal_event.db")
+
+TRANSFER_RE = re.compile(
+    r"^(?P<sender>.+?)\s+sent\s+(?P<amount>\d+(?:\.\d+)?)\s+(?P<resource>pearls?|tickets?)\b.*?\bto\s+(?:OL\s*Finance|Hang)\b",
+    re.IGNORECASE,
+)
+
+
+def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> bool:
+    res_type = "pearls" if resource.lower().startswith("pearl") else "tickets"
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        # Deduplicate by tx_id in wallet_ledger
+        dup = conn.execute("SELECT 1 FROM wallet_ledger WHERE ref_id = ?", (tx_id,)).fetchone()
+        if dup:
+            log.info("Already credited %s", tx_id)
+            return False
+
+        clean_name = sender_name.strip()
+        row = conn.execute(
+            "SELECT user_id, username, first_name FROM users WHERE LOWER(first_name) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1",
+            (clean_name, clean_name.lstrip("@")),
+        ).fetchone()
+        if not row:
+            log.warning("No matching user in DB for sender %r (tx=%s)", clean_name, tx_id)
+            return False
+
+        uid = row["user_id"]
+        col = "pearls_balance" if res_type == "pearls" else "tickets_balance"
+        tot_col = "total_pearls_deposited" if res_type == "pearls" else "total_tickets_deposited"
+
+        conn.execute(
+            f"INSERT OR IGNORE INTO resource_wallets (user_id, pearls_balance, tickets_balance) VALUES (?, 0, 0)",
+            (uid,),
+        )
+        conn.execute(
+            f"UPDATE resource_wallets SET {col} = {col} + ?, {tot_col} = {tot_col} + ? WHERE user_id = ?",
+            (amount, amount, uid),
+        )
+        conn.execute(
+            "INSERT INTO wallet_ledger (user_id, resource_type, amount, tx_type, ref_id, note) VALUES (?, ?, ?, 'deposit', ?, ?)",
+            (uid, res_type, amount, tx_id, f"Auto-credit from @OrdinalLegacybot ({clean_name})"),
+        )
+        conn.commit()
+        log.info("Credited %s %s to user_id=%s (%s) [tx=%s]", amount, res_type, uid, clean_name, tx_id)
+        return True
+    finally:
+        conn.close()
+
+
+async def main():
+    client = TelegramClient(SESSION_PATH, API_ID, API_HASH)
+    await client.start()
+    log.info("Read-only deposit listener started. Waiting for @OrdinalLegacybot transfers...")
+
+    @client.on(events.NewMessage(incoming=True))
+    async def on_message(event):
+        text = (event.raw_text or "").strip()
+        if not text:
+            return
+        m = TRANSFER_RE.search(text)
+        if not m:
+            return
+        sender = await event.get_sender()
+        uname = (getattr(sender, "username", "") or "").lower()
+        if uname != "ordinallegacybot":
+            return
+
+        amount = float(m.group("amount"))
+        if amount <= 0:
+            return
+        tx_id = f"ub_{event.chat_id}_{event.id}"
+        _credit_user(m.group("sender"), amount, m.group("resource"), tx_id)
+
+    await client.run_until_disconnected()
+
+
+if __name__ == "__main__":
+    import asyncio
+    asyncio.run(main())
