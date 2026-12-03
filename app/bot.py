@@ -1498,10 +1498,14 @@ async def handle_bot_message(message: Dict[str, Any]):
             elif g_id == "crash": payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
             try:
                 from app.betting_engine import play_instant_bot_bet
-                if g_id in ("dice", "ludo"):
-                    live_val = await send_telegram_dice(chat_id, "🎲")
-                    if live_val is not None and g_id == "dice":
-                        payload["forced_roll"] = live_val
+                tg_emoji_map = {
+                    "dice": "🎲", "ludo": "🎲", "coinflip": "🎰", "wheel": "🎰",
+                    "mines": "🎯", "hilo": "🎯", "crash": "🏀", "connect4": "🏀",
+                    "rps": "⚽", "sprint2048": "🎳"
+                }
+                live_val = await send_telegram_dice(chat_id, tg_emoji_map.get(g_id, "🎲"))
+                if live_val is not None and g_id == "dice":
+                    payload["forced_roll"] = live_val
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 won = res["payout"] > res["stake"]
@@ -4298,10 +4302,14 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             elif g_id == "crash": payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
             try:
                 from app.betting_engine import play_instant_bot_bet
-                if g_id in ("dice", "ludo"):
-                    live_val = await send_telegram_dice(chat_id, "🎲")
-                    if live_val is not None and g_id == "dice":
-                        payload["forced_roll"] = live_val
+                tg_emoji_map = {
+                    "dice": "🎲", "ludo": "🎲", "coinflip": "🎰", "wheel": "🎰",
+                    "mines": "🎯", "hilo": "🎯", "crash": "🏀", "connect4": "🏀",
+                    "rps": "⚽", "sprint2048": "🎳"
+                }
+                live_val = await send_telegram_dice(chat_id, tg_emoji_map.get(g_id, "🎲"))
+                if live_val is not None and g_id == "dice":
+                    payload["forced_roll"] = live_val
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 won = res["payout"] > res["stake"]
