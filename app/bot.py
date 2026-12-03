@@ -4345,6 +4345,54 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
         return
 
+    if action == "hub":
+        sub = parts[1] if len(parts) > 1 else "games"
+        if sub == "games":
+            btn = {"text": "🚀 Launch 10-Game Mini-App", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
+            games_kb = {
+                "inline_keyboard": [
+                    [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
+                    [{"text": "💣 Mines", "callback_data": "bet_menu:mines"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
+                    [{"text": "🎡 Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🃏 Hi-Lo", "callback_data": "bet_menu:hilo"}],
+                    [{"text": "✊ RPS", "callback_data": "bet_menu:rps"}, {"text": "🔴 Connect 4", "callback_data": "bet_menu:connect4"}],
+                    [{"text": "🎲 Ludo", "callback_data": "bet_menu:ludo"}, {"text": "🔢 2048", "callback_data": "bet_menu:sprint2048"}],
+                    [btn]
+                ]
+            }
+            await send_telegram_message(chat_id, "🎮 <b>ORDINAL BET ARENA</b>\n\nChoose a game:", games_kb)
+        elif sub == "wallet":
+            from app.betting_engine import get_user_wallet_summary
+            w = get_user_wallet_summary(user_id)
+            w_text = (
+                f"💰 <b>YOUR RESOURCE VAULT</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (In Bets: {w['pearls_locked']})\n"
+                f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (In Bets: {w['tickets_locked']})\n"
+                f"• 📥 <b>Deposited</b>: {w['total_pearls_deposited']} 🔮 | {w['total_tickets_deposited']} 🎟\n"
+                f"• 🏆 <b>Net Won</b>: +{w['total_pearls_won']} 🔮 | +{w['total_tickets_won']} 🎟\n\n"
+                f"🏦 <b>Deposit To</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})"
+            )
+            await send_telegram_message(chat_id, w_text, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "👤 Profile", "callback_data": "hub:profile"}]]})
+        elif sub == "profile":
+            from app.betting_engine import get_user_wallet_summary
+            from app.banner_engine import generate_profile_banner
+            w = get_user_wallet_summary(user_id)
+            conn = get_db_connection()
+            played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
+            won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
+            conn.close()
+            loss_c = max(0, played - won_c)
+            png = generate_profile_banner(w, played, won_c)
+            p_name = callback_query.get("from", {}).get("first_name", "Player")
+            cap = (
+                f"👤 <b>{html.escape(p_name)}</b> · <code>{user_id}</code>\n\n"
+                f"💰 Balance: <b>{w['pearls_balance']} 🔮 | {w['tickets_balance']} 🎟</b>\n"
+                f"✅ Total Wins: <b>{won_c}</b> · ❌ Losses: <b>{loss_c}</b>\n"
+                f"📈 Net Won: <b>+{w['total_pearls_won']} 🔮 | +{w['total_tickets_won']} 🎟</b>"
+            )
+            await send_telegram_photo(chat_id, png, cap, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "💰 Wallet", "callback_data": "hub:wallet"}]]})
+        return
+
     if action == "bet_menu":
         g_id = parts[1] if len(parts) > 1 else "all"
         if g_id == "all":
