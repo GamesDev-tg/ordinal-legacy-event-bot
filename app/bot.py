@@ -1500,22 +1500,20 @@ async def handle_bot_message(message: Dict[str, Any]):
             try:
                 from app.betting_engine import play_instant_bot_bet
                 tg_emoji_map = {
-                    "dice": "🎲", "ludo": "🎲", "coinflip": "🎰", "wheel": "🎰",
-                    "mines": "🎯", "hilo": "🎯", "crash": "🏀", "connect4": "🏀",
-                    "rps": "⚽", "sprint2048": "🎳"
+                    "dice": "🎲", "coinflip": "🎲", "crash": "🏀",
+                    "rps": "⚽", "roulette": "🎯", "wheel": "🎯", "towers": "🎳"
                 }
                 live_val = await send_telegram_dice(chat_id, tg_emoji_map.get(g_id, "🎲"))
                 if live_val is not None:
                     if g_id == "dice":
                         payload["forced_roll"] = live_val
-                    elif g_id in ("crash", "connect4"):
-                        payload["forced_emoji_win"] = live_val >= 4
                     elif g_id == "rps":
-                        payload["forced_emoji_win"] = live_val >= 3
-                    elif g_id in ("mines", "hilo", "sprint2048", "ludo"):
                         payload["forced_emoji_win"] = live_val >= 4
-                    elif g_id in ("coinflip", "wheel"):
+                        payload["forced_emoji_mult"] = 1.65
+                    elif g_id == "coinflip":
                         payload["forced_emoji_win"] = (live_val % 2 == 0)
+                    else:
+                        payload["forced_emoji_win"] = live_val >= 4
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
@@ -1560,20 +1558,12 @@ async def handle_bot_message(message: Dict[str, Any]):
                     {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}
                 ],
                 [
-                    {"text": "💣 Mines", "callback_data": "bet_menu:mines"},
-                    {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}
+                    {"text": "🎡 Roulette", "callback_data": "bet_menu:roulette"},
+                    {"text": "🏀 Crash", "callback_data": "bet_menu:crash"}
                 ],
                 [
-                    {"text": "🎡 Wheel", "callback_data": "bet_menu:wheel"},
-                    {"text": "🃏 Hi-Lo", "callback_data": "bet_menu:hilo"}
-                ],
-                [
-                    {"text": "✊ RPS", "callback_data": "bet_menu:rps"},
-                    {"text": "🔴 Connect 4", "callback_data": "bet_menu:connect4"}
-                ],
-                [
-                    {"text": "🎲 Ludo", "callback_data": "bet_menu:ludo"},
-                    {"text": "🔢 2048", "callback_data": "bet_menu:sprint2048"}
+                    {"text": "⚽ Soccer", "callback_data": "bet_menu:rps"},
+                    {"text": "🗼 Towers", "callback_data": "bet_menu:towers"}
                 ],
                 [btn]
             ]
@@ -4343,22 +4333,20 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             try:
                 from app.betting_engine import play_instant_bot_bet
                 tg_emoji_map = {
-                    "dice": "🎲", "ludo": "🎲", "coinflip": "🎰", "wheel": "🎰",
-                    "mines": "🎯", "hilo": "🎯", "crash": "🏀", "connect4": "🏀",
-                    "rps": "⚽", "sprint2048": "🎳"
+                    "dice": "🎲", "coinflip": "🎲", "crash": "🏀",
+                    "rps": "⚽", "roulette": "🎯", "wheel": "🎯", "towers": "🎳"
                 }
                 live_val = await send_telegram_dice(chat_id, tg_emoji_map.get(g_id, "🎲"))
                 if live_val is not None:
                     if g_id == "dice":
                         payload["forced_roll"] = live_val
-                    elif g_id in ("crash", "connect4"):
-                        payload["forced_emoji_win"] = live_val >= 4
                     elif g_id == "rps":
-                        payload["forced_emoji_win"] = live_val >= 3
-                    elif g_id in ("mines", "hilo", "sprint2048", "ludo"):
                         payload["forced_emoji_win"] = live_val >= 4
-                    elif g_id in ("coinflip", "wheel"):
+                        payload["forced_emoji_mult"] = 1.65
+                    elif g_id == "coinflip":
                         payload["forced_emoji_win"] = (live_val % 2 == 0)
+                    else:
+                        payload["forced_emoji_win"] = live_val >= 4
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
@@ -4400,10 +4388,8 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             games_kb = {
                 "inline_keyboard": [
                     [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
-                    [{"text": "💣 Mines", "callback_data": "bet_menu:mines"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
-                    [{"text": "🎡 Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🃏 Hi-Lo", "callback_data": "bet_menu:hilo"}],
-                    [{"text": "✊ RPS", "callback_data": "bet_menu:rps"}, {"text": "🔴 Connect 4", "callback_data": "bet_menu:connect4"}],
-                    [{"text": "🎲 Ludo", "callback_data": "bet_menu:ludo"}, {"text": "🔢 2048", "callback_data": "bet_menu:sprint2048"}],
+                    [{"text": "🎡 Roulette", "callback_data": "bet_menu:roulette"}, {"text": "🏀 Crash", "callback_data": "bet_menu:crash"}],
+                    [{"text": "⚽ Soccer", "callback_data": "bet_menu:rps"}, {"text": "🗼 Towers", "callback_data": "bet_menu:towers"}],
                     [btn]
                 ]
             }
@@ -4450,10 +4436,8 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             games_kb = {
                 "inline_keyboard": [
                     [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
-                    [{"text": "💣 Mines", "callback_data": "bet_menu:mines"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
-                    [{"text": "🎡 Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🃏 Hi-Lo", "callback_data": "bet_menu:hilo"}],
-                    [{"text": "✊ RPS", "callback_data": "bet_menu:rps"}, {"text": "🔴 Connect 4", "callback_data": "bet_menu:connect4"}],
-                    [{"text": "🎲 Ludo", "callback_data": "bet_menu:ludo"}, {"text": "🔢 2048", "callback_data": "bet_menu:sprint2048"}],
+                    [{"text": "🎡 Roulette", "callback_data": "bet_menu:roulette"}, {"text": "🏀 Crash", "callback_data": "bet_menu:crash"}],
+                    [{"text": "⚽ Soccer", "callback_data": "bet_menu:rps"}, {"text": "🗼 Towers", "callback_data": "bet_menu:towers"}],
                     [btn]
                 ]
             }

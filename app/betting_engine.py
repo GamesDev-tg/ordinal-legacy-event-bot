@@ -562,7 +562,7 @@ def get_house_treasury_stats() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, stake: float, payload: Dict[str, Any]) -> Dict[str, Any]:
     _validate_resource_and_stake(resource_type, stake)
-    if game_type not in ("coinflip", "dice", "wheel", "crash", "rps"):
+    if game_type not in ("coinflip", "dice", "wheel", "crash", "rps", "roulette", "towers"):
         raise HTTPException(status_code=400, detail="Game uses interactive multi-step session.")
 
     match_id = "BET-" + str(uuid.uuid4())[:10].upper()
@@ -653,7 +653,8 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
 
             if game_type != "dice" and payload.get("forced_emoji_win") is not None:
                 win = bool(payload["forced_emoji_win"])
-                mult = (float(outcome_detail.get("target", 1.90)) if game_type == "crash" else 1.90) if win else 0.0
+                custom_mult = float(payload.get("forced_emoji_mult") or (outcome_detail.get("target", 1.90) if game_type == "crash" else 1.90))
+                mult = custom_mult if win else 0.0
                 outcome_detail["won"] = win
 
             payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, game_type)
