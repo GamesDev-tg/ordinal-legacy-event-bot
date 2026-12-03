@@ -48,16 +48,28 @@ def generate_profile_banner(wallet: Dict[str, Any], matches_played: int = 0, mat
     draw.text((42, 66), f"Player: {fname}   |   ID: {uid}", fill="#BAE6FD", font=f_sub)
 
     # Pearls Card
+    p_bal = float(wallet.get("pearls_balance", 0) or 0)
+    p_lock = float(wallet.get("pearls_locked", 0) or 0)
+    p_dep = float(wallet.get("total_pearls_deposited", 0) or 0)
+    p_won = float(wallet.get("total_pearls_won", 0) or 0)
+    p_loss = max(0.0, p_dep - p_bal - p_lock)
     _draw_rounded_rect(draw, [24, 112, 388, 250], radius=16, fill="#161E35", outline="#A855F7", width=2)
     draw.text((42, 126), "PEARLS BALANCE", fill="#D8B4FE", font=f_sub)
-    draw.text((42, 162), f"{wallet.get('pearls_balance', 0):g}", fill="#FFFFFF", font=f_big)
-    draw.text((42, 214), f"Locked: {wallet.get('pearls_locked', 0):g}  |  Won: {wallet.get('total_pearls_won', 0):g}", fill="#94A3B8", font=f_small)
+    draw.text((42, 162), f"{p_bal:g}", fill="#FFFFFF", font=f_big)
+    draw.text((42, 214), f"Net Won: +{p_won:g}", fill="#10B981", font=f_small)
+    draw.text((210, 214), f"Loss: -{p_loss:g}", fill="#EF4444", font=f_small)
 
     # Tickets Card
+    t_bal = float(wallet.get("tickets_balance", 0) or 0)
+    t_lock = float(wallet.get("tickets_locked", 0) or 0)
+    t_dep = float(wallet.get("total_tickets_deposited", 0) or 0)
+    t_won = float(wallet.get("total_tickets_won", 0) or 0)
+    t_loss = max(0.0, t_dep - t_bal - t_lock)
     _draw_rounded_rect(draw, [412, 112, W - 24, 250], radius=16, fill="#1E1B2E", outline="#F59E0B", width=2)
     draw.text((430, 126), "TICKETS BALANCE", fill="#FDE68A", font=f_sub)
-    draw.text((430, 162), f"{wallet.get('tickets_balance', 0):g}", fill="#FFFFFF", font=f_big)
-    draw.text((430, 214), f"Locked: {wallet.get('tickets_locked', 0):g}  |  Won: {wallet.get('total_tickets_won', 0):g}", fill="#94A3B8", font=f_small)
+    draw.text((430, 162), f"{t_bal:g}", fill="#FFFFFF", font=f_big)
+    draw.text((430, 214), f"Net Won: +{t_won:g}", fill="#10B981", font=f_small)
+    draw.text((598, 214), f"Loss: -{t_loss:g}", fill="#EF4444", font=f_small)
 
     # Stats Row
     win_rate = round((matches_won / matches_played) * 100, 1) if matches_played > 0 else 0.0
