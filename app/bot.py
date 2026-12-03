@@ -278,6 +278,129 @@ async def send_telegram_animation(chat_id: int, gif_bytes: bytes, caption: str =
     return True
 
 
+
+def _build_bet_games_keyboard(user_id: int, is_private: bool = False) -> Dict[str, Any]:
+    webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
+    mini_btn = (
+        {"text": "🚀 Open Mini-App Arena", "web_app": {"url": webapp_url}}
+        if is_private
+        else {"text": "🚀 Open Mini-App Arena", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
+    )
+    return {
+        "inline_keyboard": [
+            [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
+            [{"text": "7️⃣ 7UP (2d6)", "callback_data": "bet_menu:7up"}, {"text": "🎯 Live Dart", "callback_data": "bet_menu:dart"}],
+            [{"text": "🎰 Lucky Slots", "callback_data": "bet_menu:slots"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
+            [{"text": "💣 Live Mines", "callback_data": "bet_menu:mines"}, {"text": "🃏 Live Hi-Lo", "callback_data": "bet_menu:hilo"}],
+            [{"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"}, {"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}],
+            [
+                {"text": "👤 Profile", "callback_data": "hub:profile"},
+                {"text": "💰 Vault", "callback_data": "hub:wallet"},
+                {"text": "🏆 Top", "callback_data": "hub:leaderboard"},
+            ],
+            [mini_btn],
+        ]
+    }
+
+
+def _build_post_bet_keyboard(user_id: int, g_id: str, res_t: str, stake: float, choice_arg: str) -> Dict[str, Any]:
+    icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+    r_short = "p" if res_t == "pearls" else "t"
+    min_s = 100.0 if res_t == "pearls" else 50.0
+    dbl_s = round(stake * 2.0, 2)
+    half_s = max(min_s, round(stake / 2.0, 2))
+    row1 = [
+        {"text": f"🔁 Again ({stake:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{stake:g}:{choice_arg}"},
+        {"text": f"⚡ 2× ({dbl_s:g})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{dbl_s:g}:{choice_arg}"},
+    ]
+    if stake > min_s:
+        row1.append({"text": f"½ ({half_s:g})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{half_s:g}:{choice_arg}"})
+
+    switch_map = {
+        "coinflip": {"heads": ("tails", "🪙 Tails"), "tails": ("heads", "🪙 Heads")},
+        "dice": {"high": ("low", "⬇️ Low"), "low": ("high", "⬆️ High"), "odd": ("even", "2️⃣ Even"), "even": ("odd", "1️⃣ Odd")},
+        "7up": {"up": ("down", "⬇️ Down"), "down": ("up", "⬆️ Up"), "7": ("up", "⬆️ Up")},
+        "rps": {"rock": ("paper", "✋ Paper"), "paper": ("scissors", "✌️ Scissors"), "scissors": ("rock", "✊ Rock")},
+    }
+    row2 = []
+    if g_id in switch_map and choice_arg in switch_map[g_id]:
+        alt_c, alt_lbl = switch_map[g_id][choice_arg]
+        row2.append({"text": f"🔄 {alt_lbl}", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{stake:g}:{alt_c}"})
+    row2.append({"text": "🎮 Games", "callback_data": "bet_menu:all"})
+    row2.append({"text": "👤 Profile", "callback_data": "hub:profile"})
+    return {"inline_keyboard": [row1, row2]}
+
+
+def _format_bet_outcome_lines(g_id: str, out: Dict[str, Any], res: Dict[str, Any], choice_arg: str) -> Tuple[str, str]:
+    if g_id == "coinflip":
+        return (
+            f"Landed: <b>{str(out.get('landed', '')).upper()}</b> (Picked: {str(out.get('choice', '')).upper()})",
+            f"Landed: {str(out.get('landed', '')).upper()} | Pick: {str(out.get('choice', '')).upper()}",
+        )
+    if g_id == "dice":
+        return (
+            f"Rolled: <b>{out.get('roll')}</b> ({str(out.get('parity', '')).upper()}) | Mode: <b>{str(out.get('choice', '')).upper()}</b>",
+            f"Rolled {out.get('roll')} ({str(out.get('choice', '')).upper()})",
+        )
+    if g_id == "7up":
+        return (
+            f"Dice: <b>{out.get('die1')} + {out.get('die2')} = {out.get('total')}</b> (Pick: <b>{str(out.get('choice', '')).upper()}</b>)",
+            f"Sum {out.get('total')} ({out.get('die1')}+{out.get('die2')}) | Pick {str(out.get('choice', '')).upper()}",
+        )
+    if g_id == "dart":
+        return (
+            f"Hit: <b>{out.get('zone', 'HIT')}</b> (Score: {out.get('dart_val', 1)}/6)",
+            f"Dart: {out.get('zone', 'HIT')} ({out.get('dart_val', 1)}/6)",
+        )
+    if g_id == "slots":
+        reels_s = " | ".join(out.get("reels", ["?", "?", "?"]))
+        return (
+            f"Reels: <b>[ {reels_s} ]</b> — <b>{out.get('combo', 'SPIN')}</b>",
+            f"{reels_s} ({out.get('combo', 'SPIN')})",
+        )
+    if g_id == "rps":
+        return (
+            f"You: <b>{str(out.get('player_move', '')).upper()}</b> vs Bot: <b>{str(out.get('bot_move', '')).upper()}</b>",
+            f"You: {str(out.get('player_move', '')).upper()} vs Bot: {str(out.get('bot_move', '')).upper()}",
+        )
+    if g_id == "crash":
+        return (
+            f"Crashed @ <b>{out.get('crash_point')}x</b> (Target: <b>{out.get('target')}x</b>)",
+            f"Crash: {out.get('crash_point')}x | Target: {out.get('target')}x",
+        )
+    if g_id == "wheel":
+        return (
+            f"Wheel Landed: <b>{out.get('multiplier')}x</b>",
+            f"Wheel Landed: {out.get('multiplier')}x",
+        )
+    return (
+        f"Result: <b>{res['multiplier']}x</b>",
+        f"Multiplier: {res['multiplier']}x | Choice: {choice_arg}",
+    )
+
+
+def _format_profile_caption(first_name: str, user_id: int, w: Dict[str, Any], st: Dict[str, Any]) -> str:
+    streak_line = f"🔥 Win Streak: <b>{st['current_streak']}</b>\n" if st.get("current_streak", 0) >= 2 else ""
+    next_rem = max(0.0, float(st.get("next_rank_wager", 0)) - float(st.get("wager_eq", 0)))
+    rank_prog = (
+        f"Next: <b>{st['next_rank_name']}</b> — {next_rem:,.0f} more wagered"
+        if st.get("rank_idx", 0) < 7
+        else "MAX VIP RANK ACHIEVED!"
+    )
+    net_v = float(st.get("net_pnl", 0.0))
+    net_s = f"+{net_v:,.0f}" if net_v >= 0 else f"{net_v:,.0f}"
+    return (
+        f"👤 <b>{html.escape(first_name)}</b> · <code>{user_id}</code>\n\n"
+        f"🔮 Pearls: <b>{w['pearls_balance']:g}</b>  ·  🎟 Tickets: <b>{w['tickets_balance']:g}</b>\n"
+        f"✅ Wins: <b>{st['won']}</b>  ·  ❌ Losses: <b>{st['lost']}</b>\n"
+        f"📈 Profit: <b>+{st['total_profit']:g}</b>  ·  📉 Loss: <b>-{st['total_loss']:g}</b>\n"
+        f"⚖️ Net: <b>{net_s}</b>  ·  💎 Biggest Win: <b>+{st['biggest_win']:g}</b>\n"
+        f"{streak_line}\n"
+        f"🏆 Rank: <b>{st['rank_idx']}/7 · {st['rank_name']}</b>\n"
+        f"🎯 {rank_prog}"
+    )
+
+
 async def send_telegram_dice(chat_id: int, emoji: str = "🎲") -> Optional[int]:
     if is_mock_token():
         return None
@@ -1403,7 +1526,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1449,7 +1572,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -1716,9 +1839,9 @@ async def handle_bot_message(message: Dict[str, Any]):
             await send_telegram_message(chat_id, welcome_text, keyboard)
         return
 
-    elif text in ("/bet", "/b", "/arena") or text.startswith(("/bet ", "/b ", "/arena ", "/wheel", "/crash")) or (len(text.split()) >= 2 and text.split()[0].lower() in ("/dice", "/flip", "/coin", "/rps") and text.split()[1].lower() in ("p", "pearl", "pearls", "t", "ticket", "tickets", "pvp")):
+    elif text in ("/bet", "/b", "/arena") or text.startswith(("/bet ", "/b ", "/arena ", "/wheel", "/crash", "/7up", "/dart", "/slots")) or (len(text.split()) >= 2 and text.split()[0].lower() in ("/dice", "/flip", "/coin", "/rps") and text.split()[1].lower() in ("p", "pearl", "pearls", "t", "ticket", "tickets", "pvp")):
         parts = text.split()
-        if parts[0].lower() in ("/dice", "/flip", "/coin", "/rps", "/wheel", "/crash"):
+        if parts[0].lower() in ("/dice", "/flip", "/coin", "/rps", "/wheel", "/crash", "/7up", "/dart", "/slots"):
             _g_alias = "coinflip" if parts[0].lower() in ("/flip", "/coin") else parts[0].lower().lstrip("/")
             if len(parts) >= 2 and parts[1].lower() == "pvp":
                 parts = ["/bet", "pvp", _g_alias] + parts[2:]
@@ -1765,78 +1888,78 @@ async def handle_bot_message(message: Dict[str, Any]):
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
             return
 
-        elif len(parts) >= 4 and parts[1].lower() in ("coinflip", "flip", "dice", "wheel", "crash", "rps", "roulette", "towers"):
+        elif len(parts) >= 4 and parts[1].lower() in ("coinflip", "flip", "dice", "7up", "dart", "slots", "wheel", "crash", "rps", "roulette", "towers"):
             g_id = "coinflip" if parts[1].lower() == "flip" else parts[1].lower()
             res_t = res_alias.get(parts[2].lower(), parts[2].lower())
+            if res_t not in ("pearls", "tickets"):
+                await send_telegram_message(chat_id, "❌ Use <b>p</b> (Pearls) or <b>t</b> (Tickets). Example: <code>/dice p 100 h</code> · <code>/7up p 500 up</code> · <code>/dart p 100</code>")
+                return
             try:
-                amt = float(parts[3])
+                from app.betting_engine import parse_bet_amount, get_user_wallet_summary
+                _w_tmp = get_user_wallet_summary(user_id)
+                _bal_tmp = _w_tmp["pearls_balance"] if res_t == "pearls" else _w_tmp["tickets_balance"]
+                amt = parse_bet_amount(parts[3], _bal_tmp)
             except ValueError:
-                await send_telegram_message(chat_id, "❌ Invalid amount. Example: `/b dice p 100 h`")
+                await send_telegram_message(chat_id, "❌ Invalid amount. Tip: <code>100</code> · <code>1k</code> · <code>half</code> · <code>all</code>")
                 return
             extra = parts[4].lower() if len(parts) > 4 else ""
             payload = {}
             if g_id == "coinflip":
                 c_alias = {"h": "heads", "head": "heads", "heads": "heads", "t": "tails", "tail": "tails", "tails": "tails"}
                 payload = {"choice": c_alias.get(extra, "heads")}
+                choice_arg = payload["choice"]
             elif g_id == "dice":
-                payload = {"choice": extra or "high"}
+                d_alias = {"h": "high", "high": "high", "l": "low", "low": "low", "o": "odd", "odd": "odd", "e": "even", "even": "even"}
+                payload = {"choice": d_alias.get(extra, "high")}
+                choice_arg = payload["choice"]
+            elif g_id == "7up":
+                s_alias = {"u": "up", "up": "up", "high": "up", "d": "down", "down": "down", "low": "down", "7": "7", "seven": "7"}
+                payload = {"choice": s_alias.get(extra, "up")}
+                choice_arg = payload["choice"]
             elif g_id == "rps":
                 r_alias = {"r": "rock", "rock": "rock", "p": "paper", "paper": "paper", "s": "scissors", "scis": "scissors", "scissors": "scissors"}
                 payload = {"move": r_alias.get(extra, "rock")}
+                choice_arg = payload["move"]
             elif g_id == "crash":
-                payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
+                tgt = float(extra) if extra.replace(".", "", 1).isdigit() else 1.5
+                payload = {"target": tgt}
+                choice_arg = str(tgt)
+            else:
+                choice_arg = extra or "play"
             try:
                 from app.betting_engine import play_instant_bot_bet
                 if g_id == "dice":
                     live_val = await send_telegram_dice(chat_id, "🎲")
                     if live_val is not None:
                         payload["forced_roll"] = live_val
-                elif g_id in ("coinflip", "wheel", "crash"):
-                    try:
-                        from app.banner_engine import generate_game_animation_gif
-                        await send_telegram_animation(chat_id, generate_game_animation_gif(g_id))
-                    except Exception:
-                        pass
+                elif g_id == "7up":
+                    d1 = await send_telegram_dice(chat_id, "🎲")
+                    d2 = await send_telegram_dice(chat_id, "🎲")
+                    if d1 is not None and d2 is not None:
+                        payload["forced_d1"] = d1
+                        payload["forced_d2"] = d2
+                elif g_id == "dart":
+                    dv = await send_telegram_dice(chat_id, "🎯")
+                    if dv is not None:
+                        payload["forced_dart"] = dv
+                elif g_id == "slots":
+                    sv = await send_telegram_dice(chat_id, "🎰")
+                    if sv is not None:
+                        payload["forced_slot"] = sv
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
                 won = res["payout"] > res["stake"]
-                choice_arg = extra or ("high" if g_id == "dice" else ("heads" if g_id == "coinflip" else ("rock" if g_id == "rps" else "1.5")))
-                r_short = "p" if res_t == "pearls" else "t"
-                rep_kb = {
-                    "inline_keyboard": [
-                        [
-                            {"text": f"🔁 Play Again ({res['stake']:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{res['stake']:g}:{choice_arg}"},
-                            {"text": "🎮 All Games", "callback_data": "bet_menu:all"}
-                        ]
-                    ]
-                }
+                rep_kb = _build_post_bet_keyboard(user_id, g_id, res_t, res["stake"], choice_arg)
                 out = res.get("outcome", {})
-                if g_id == "coinflip":
-                    detail_line = f"Landed: <b>{str(out.get('landed', '')).upper()}</b> (Picked: {str(out.get('choice', '')).upper()})"
-                    summary = f"Landed: {str(out.get('landed', '')).upper()} | Pick: {str(out.get('choice', '')).upper()}"
-                elif g_id == "dice":
-                    detail_line = f"Rolled: <b>{out.get('roll')}</b> ({str(out.get('parity', '')).upper()}) | Mode: <b>{str(out.get('choice', '')).upper()}</b>"
-                    summary = f"Rolled {out.get('roll')} ({str(out.get('choice', '')).upper()})"
-                elif g_id == "rps":
-                    detail_line = f"You: <b>{str(out.get('player_move', '')).upper()}</b> vs Bot: <b>{str(out.get('bot_move', '')).upper()}</b>"
-                    summary = f"You: {str(out.get('player_move', '')).upper()} vs Bot: {str(out.get('bot_move', '')).upper()}"
-                elif g_id == "crash":
-                    detail_line = f"Crashed @ <b>{out.get('crash_point')}x</b> (Target: <b>{out.get('target')}x</b>)"
-                    summary = f"Crash: {out.get('crash_point')}x | Target: {out.get('target')}x"
-                elif g_id == "wheel":
-                    detail_line = f"Wheel Landed: <b>{out.get('multiplier')}x</b>"
-                    summary = f"Wheel Landed: {out.get('multiplier')}x"
-                else:
-                    detail_line = f"Result: <b>{res['multiplier']}x</b>"
-                    summary = f"Multiplier: {res['multiplier']}x | Choice: {choice_arg}"
+                detail_line, summary = _format_bet_outcome_lines(g_id, out, res, choice_arg)
 
                 _status_hdr = '🎉 <b>YOU WON!</b>' if won else ('🤝 <b>DRAW REFUND</b>' if abs(res['payout'] - res['stake']) < 0.01 else ('⚡ <b>PARTIAL RETURN</b>' if res['payout'] > 0 else '💥 <b>HOUSE WON</b>'))
                 caption = (
                     f"{_status_hdr} (<code>{g_id.upper()}</code>)\n"
                     f"• {detail_line}\n"
-                    f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
-                    f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
+                    f"• Stake: <b>{res['stake']:g} {icon}</b> | Payout: <b>{res['payout']:g} {icon} ({res['multiplier']}x)</b>\n"
+                    f"• 💰 New Balance: <b>{res['new_balance']:g} {icon}</b>"
                 )
                 try:
                     from app.banner_engine import generate_live_game_result_gif
@@ -1848,35 +1971,13 @@ async def handle_bot_message(message: Dict[str, Any]):
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
             return
 
-        webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
-        btn = {"text": "🚀 Launch 10-Game Mini-App", "web_app": {"url": webapp_url}} if is_private else {"text": "🚀 Launch 10-Game Mini-App", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
-        games_kb = {
-            "inline_keyboard": [
-                [
-                    {"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"},
-                    {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}
-                ],
-                [
-                    {"text": "💣 Live Mines", "callback_data": "bet_menu:mines"},
-                    {"text": "🃏 Live Hi-Lo", "callback_data": "bet_menu:hilo"}
-                ],
-                [
-                    {"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"},
-                    {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}
-                ],
-                [
-                    {"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"},
-                    {"text": "📜 Rules & Odds", "callback_data": f"cmd_bet_help:{user_id}"}
-                ],
-                [btn]
-            ]
-        }
+        games_kb = _build_bet_games_keyboard(user_id, is_private=is_private)
         hub_cap = (
-            "🎰 <b>ORDINAL BET ARENA — LIVE GAMES</b>\n\n"
-            "Tap any game below to play live inside Telegram (including interactive <b>Mines</b> &amp; <b>Hi-Lo</b>!), or type:\n"
-            "• <code>/dice p 100 h</code> · <code>/flip p 100 heads</code> · <code>/crash p 100 1.5</code>\n"
-            "• <code>/b pvp dice p 100 h</code> (1.80x Open Group Duel!)\n"
-            "• <b>p</b> = 🔮 Pearls (Min 100) | <b>t</b> = 🎟 Tickets (Min 50)"
+            "🎰 <b>ORDINAL LEGACY BET ARENA — LIVE CASINO</b>\n\n"
+            "Tap any game below for instant 1-tap play, or use quick commands (supports <code>1k</code>, <code>half</code>, <code>all</code>):\n"
+            "• <code>/flip p 100 h</code> · <code>/dice p 100 h</code> · <code>/7up p 100 up</code>\n"
+            "• <code>/dart p 100</code> · <code>/slots p 100</code> · <code>/crash p 100 1.5</code>\n"
+            "• <code>/tip @user 100 p</code> · <code>/betlb</code> · <code>/profile</code>"
         )
         logo_bytes = get_live_logo_bytes()
         if logo_bytes:
@@ -1906,21 +2007,91 @@ async def handle_bot_message(message: Dict[str, Any]):
         return
 
     elif text == "/profile":
-        from app.betting_engine import get_user_wallet_summary
+        from app.betting_engine import get_user_wallet_summary, get_player_profile_stats
         from app.banner_engine import generate_profile_banner
         w = get_user_wallet_summary(user_id)
         w["first_name"] = first_name
-        conn = get_db_connection()
-        played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
-        won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
-        conn.close()
-        png = generate_profile_banner(w, played, won_c)
-        cap = (
-            f"👤 <b>{html.escape(first_name)}'s Bet Arena Profile</b>\n"
-            f"🔮 Pearls: <code>{w['pearls_balance']}</code> | 🎟 Tickets: <code>{w['tickets_balance']}</code>\n"
-            f"🏆 Wins: <b>{won_c}/{played}</b>"
-        )
-        await send_telegram_photo(chat_id, png, cap)
+        st = get_player_profile_stats(user_id)
+        png = generate_profile_banner(w, st["played"], st["won"], stats=st)
+        cap = _format_profile_caption(first_name, user_id, w, st)
+        kb = {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "💰 Vault", "callback_data": "hub:wallet"}, {"text": "🏆 Top", "callback_data": "hub:leaderboard"}]]}
+        await send_telegram_photo(chat_id, png, cap, kb)
+        return
+
+    elif text in ("/betlb", "/betleaderboard"):
+        from app.betting_engine import get_bet_leaderboard_banner_rows
+        from app.banner_engine import generate_leaderboard_banner
+        lb_rows = get_bet_leaderboard_banner_rows(8)
+        png = generate_leaderboard_banner(lb_rows)
+        lines = ["🏆 <b>ORDINAL BET ARENA — TOP WINNERS</b>\n"]
+        for i, r in enumerate(lb_rows, 1):
+            medal = ["🥇", "🥈", "🥉"][i - 1] if i <= 3 else f"<b>#{i}</b>"
+            lines.append(f"{medal} {html.escape(str(r['name']))} — <b>{r['score']:,.0f}</b> ({r['wins']}W)")
+        if not lb_rows:
+            lines.append("<i>No settled bets yet — play /bet to claim #1!</i>")
+        kb = {"inline_keyboard": [[{"text": "🎮 Play Now", "callback_data": "hub:games"}, {"text": "👤 My Profile", "callback_data": "hub:profile"}]]}
+        await send_telegram_photo(chat_id, png, "\n".join(lines), kb)
+        return
+
+    elif text.startswith("/tip"):
+        parts = text.split()
+        res_alias = {"p": "pearls", "pearl": "pearls", "pearls": "pearls", "t": "tickets", "ticket": "tickets", "tickets": "tickets"}
+        reply_user = message.get("reply_to_message", {}).get("from")
+        target_id = None
+        target_name = None
+        amt_str = None
+        res_t = "pearls"
+        if reply_user and not reply_user.get("is_bot") and len(parts) >= 2:
+            target_id = reply_user.get("id")
+            target_name = reply_user.get("first_name", "Player")
+            if parts[1].lower() in res_alias and len(parts) >= 3:
+                res_t = res_alias[parts[1].lower()]
+                amt_str = parts[2]
+            else:
+                amt_str = parts[1]
+                if len(parts) >= 3 and parts[2].lower() in res_alias:
+                    res_t = res_alias[parts[2].lower()]
+        elif len(parts) >= 3:
+            target_arg = parts[1].lstrip("@")
+            conn = get_db_connection()
+            if target_arg.isdigit():
+                row = conn.execute("SELECT telegram_id, first_name FROM users WHERE telegram_id = ?", (int(target_arg),)).fetchone()
+            else:
+                row = conn.execute("SELECT telegram_id, first_name FROM users WHERE LOWER(username) = LOWER(?)", (target_arg,)).fetchone()
+            conn.close()
+            if row:
+                target_id = row["telegram_id"]
+                target_name = row["first_name"] or target_arg
+            if parts[2].lower() in res_alias and len(parts) >= 4:
+                res_t = res_alias[parts[2].lower()]
+                amt_str = parts[3]
+            else:
+                amt_str = parts[2]
+                if len(parts) >= 4 and parts[3].lower() in res_alias:
+                    res_t = res_alias[parts[3].lower()]
+        if not target_id or not amt_str:
+            await send_telegram_message(
+                chat_id,
+                "💸 <b>TIP A PLAYER</b>\n\n"
+                "• Reply to a player: <code>/tip 100 p</code> or <code>/tip 50 t</code>\n"
+                "• Or by username: <code>/tip @username 100 p</code>"
+            )
+            return
+        try:
+            from app.betting_engine import parse_bet_amount, get_user_wallet_summary, transfer_player_tip
+            _w_tmp = get_user_wallet_summary(user_id)
+            _bal_tmp = _w_tmp["pearls_balance"] if res_t == "pearls" else _w_tmp["tickets_balance"]
+            amt = parse_bet_amount(amt_str, _bal_tmp)
+            t_res = transfer_player_tip(user_id, target_id, res_t, amt)
+            icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+            await send_telegram_message(
+                chat_id,
+                f"💸 <b>TIP SENT!</b> (<code>{t_res['tip_id']}</code>)\n"
+                f"• <b>{html.escape(first_name)}</b> tipped <b>{t_res['amount']:g} {icon}</b> to <b>{html.escape(str(target_name))}</b>!\n"
+                f"• Your New Balance: <b>{t_res['sender_balance']:g} {icon}</b>"
+            )
+        except Exception as e:
+            await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
         return
 
     elif text.startswith(("/deposit", "/dep")):
@@ -4593,59 +4764,43 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             payload = {}
             if g_id == "coinflip": payload = {"choice": extra}
             elif g_id == "dice": payload = {"choice": extra}
+            elif g_id == "7up": payload = {"choice": extra}
             elif g_id == "rps": payload = {"move": extra}
-            elif g_id == "crash": payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
+            elif g_id == "crash": payload = {"target": float(extra) if extra.replace(".", "", 1).isdigit() else 1.5}
             try:
                 from app.betting_engine import play_instant_bot_bet
                 if g_id == "dice":
                     live_val = await send_telegram_dice(chat_id, "🎲")
                     if live_val is not None:
                         payload["forced_roll"] = live_val
-                elif g_id in ("coinflip", "wheel", "crash"):
-                    try:
-                        from app.banner_engine import generate_game_animation_gif
-                        await send_telegram_animation(chat_id, generate_game_animation_gif(g_id))
-                    except Exception:
-                        pass
+                elif g_id == "7up":
+                    d1 = await send_telegram_dice(chat_id, "🎲")
+                    d2 = await send_telegram_dice(chat_id, "🎲")
+                    if d1 is not None and d2 is not None:
+                        payload["forced_d1"] = d1
+                        payload["forced_d2"] = d2
+                elif g_id == "dart":
+                    dv = await send_telegram_dice(chat_id, "🎯")
+                    if dv is not None:
+                        payload["forced_dart"] = dv
+                elif g_id == "slots":
+                    sv = await send_telegram_dice(chat_id, "🎰")
+                    if sv is not None:
+                        payload["forced_slot"] = sv
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
                 won = res["payout"] > res["stake"]
-                r_short = "p" if res_t == "pearls" else "t"
-                rep_kb = {
-                    "inline_keyboard": [
-                        [
-                            {"text": f"🔁 Play Again ({res['stake']:g} {icon})", "callback_data": f"bet_repeat:{user_id}:{g_id}:{r_short}:{res['stake']:g}:{extra}"},
-                            {"text": "🎮 All Games", "callback_data": "bet_menu:all"}
-                        ]
-                    ]
-                }
+                rep_kb = _build_post_bet_keyboard(user_id, g_id, res_t, res["stake"], extra)
                 out = res.get("outcome", {})
-                if g_id == "coinflip":
-                    detail_line = f"Landed: <b>{str(out.get('landed', '')).upper()}</b> (Picked: {str(out.get('choice', '')).upper()})"
-                    summary = f"Landed: {str(out.get('landed', '')).upper()} | Pick: {str(out.get('choice', '')).upper()}"
-                elif g_id == "dice":
-                    detail_line = f"Rolled: <b>{out.get('roll')}</b> ({str(out.get('parity', '')).upper()}) | Mode: <b>{str(out.get('choice', '')).upper()}</b>"
-                    summary = f"Rolled {out.get('roll')} ({str(out.get('choice', '')).upper()})"
-                elif g_id == "rps":
-                    detail_line = f"You: <b>{str(out.get('player_move', '')).upper()}</b> vs Bot: <b>{str(out.get('bot_move', '')).upper()}</b>"
-                    summary = f"You: {str(out.get('player_move', '')).upper()} vs Bot: {str(out.get('bot_move', '')).upper()}"
-                elif g_id == "crash":
-                    detail_line = f"Crashed @ <b>{out.get('crash_point')}x</b> (Target: <b>{out.get('target')}x</b>)"
-                    summary = f"Crash: {out.get('crash_point')}x | Target: {out.get('target')}x"
-                elif g_id == "wheel":
-                    detail_line = f"Wheel Landed: <b>{out.get('multiplier')}x</b>"
-                    summary = f"Wheel Landed: {out.get('multiplier')}x"
-                else:
-                    detail_line = f"Result: <b>{res['multiplier']}x</b>"
-                    summary = f"Multiplier: {res['multiplier']}x | Choice: {extra}"
+                detail_line, summary = _format_bet_outcome_lines(g_id, out, res, extra)
 
                 _status_hdr = '🎉 <b>YOU WON!</b>' if won else ('🤝 <b>DRAW REFUND</b>' if abs(res['payout'] - res['stake']) < 0.01 else ('⚡ <b>PARTIAL RETURN</b>' if res['payout'] > 0 else '💥 <b>HOUSE WON</b>'))
                 caption = (
                     f"{_status_hdr} (<code>{g_id.upper()}</code>)\n"
                     f"• {detail_line}\n"
-                    f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
-                    f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
+                    f"• Stake: <b>{res['stake']:g} {icon}</b> | Payout: <b>{res['payout']:g} {icon} ({res['multiplier']}x)</b>\n"
+                    f"• 💰 New Balance: <b>{res['new_balance']:g} {icon}</b>"
                 )
                 p_name = callback_query.get("from", {}).get("first_name", "Player")
                 try:
@@ -4660,16 +4815,10 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
 
     if action == "hub":
         sub = parts[1] if len(parts) > 1 else "games"
+        is_priv_cb = (chat.get("type") == "private")
         if sub == "games":
-            btn = {"text": "🚀 Launch 10-Game Mini-App", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
-            games_kb = {
-                "inline_keyboard": [
-                    [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
-                    [{"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
-                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}]
-                ]
-            }
-            await send_telegram_message(chat_id, "🎮 <b>ORDINAL BET ARENA</b>\n\nChoose a game:", games_kb)
+            games_kb = _build_bet_games_keyboard(user_id, is_private=is_priv_cb)
+            await send_telegram_message(chat_id, "🎰 <b>ORDINAL BET ARENA — LIVE CASINO</b>\n\nChoose a game to play:", games_kb)
         elif sub == "wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)
@@ -4677,32 +4826,35 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             w_text = (
                 f"💰 <b>YOUR RESOURCE VAULT</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (In Bets: {w['pearls_locked']})\n"
-                f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (In Bets: {w['tickets_locked']})\n"
-                f"• 📥 <b>Deposited</b>: {w['total_pearls_deposited']} 🔮 | {w['total_tickets_deposited']} 🎟\n"
-                f"• 🏆 <b>Net Won</b>: +{w['total_pearls_won']} 🔮 | +{w['total_tickets_won']} 🎟\n\n"
+                f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']:g}</code> (In Bets: {w['pearls_locked']:g})\n"
+                f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']:g}</code> (In Bets: {w['tickets_locked']:g})\n"
+                f"• 📥 <b>Deposited</b>: {w['total_pearls_deposited']:g} 🔮 | {w['total_tickets_deposited']:g} 🎟\n"
+                f"• 🏆 <b>Total Won</b>: +{w['total_pearls_won']:g} 🔮 | +{w['total_tickets_won']:g} 🎟\n\n"
                 f"🏦 <b>Deposit To</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})"
             )
-            await send_telegram_message(chat_id, w_text, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "👤 Profile", "callback_data": "hub:profile"}]]})
+            await send_telegram_message(chat_id, w_text, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "👤 Profile", "callback_data": "hub:profile"}, {"text": "🏆 Top", "callback_data": "hub:leaderboard"}]]})
         elif sub == "profile":
-            from app.betting_engine import get_user_wallet_summary
+            from app.betting_engine import get_user_wallet_summary, get_player_profile_stats
             from app.banner_engine import generate_profile_banner
             w = get_user_wallet_summary(user_id)
-            conn = get_db_connection()
-            played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
-            won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
-            conn.close()
-            loss_c = max(0, played - won_c)
             p_name = callback_query.get("from", {}).get("first_name", "Player")
             w["first_name"] = p_name
-            png = generate_profile_banner(w, played, won_c)
-            cap = (
-                f"👤 <b>{html.escape(p_name)}</b> · <code>{user_id}</code>\n\n"
-                f"💰 Balance: <b>{w['pearls_balance']} 🔮 | {w['tickets_balance']} 🎟</b>\n"
-                f"✅ Total Wins: <b>{won_c}</b> · ❌ Losses: <b>{loss_c}</b>\n"
-                f"📈 Net Won: <b>+{w['total_pearls_won']} 🔮 | +{w['total_tickets_won']} 🎟</b>"
-            )
-            await send_telegram_photo(chat_id, png, cap, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "💰 Wallet", "callback_data": "hub:wallet"}]]})
+            st = get_player_profile_stats(user_id)
+            png = generate_profile_banner(w, st["played"], st["won"], stats=st)
+            cap = _format_profile_caption(p_name, user_id, w, st)
+            await send_telegram_photo(chat_id, png, cap, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "💰 Vault", "callback_data": "hub:wallet"}, {"text": "🏆 Top", "callback_data": "hub:leaderboard"}]]})
+        elif sub == "leaderboard":
+            from app.betting_engine import get_bet_leaderboard_banner_rows
+            from app.banner_engine import generate_leaderboard_banner
+            lb_rows = get_bet_leaderboard_banner_rows(8)
+            png = generate_leaderboard_banner(lb_rows)
+            lines = ["🏆 <b>ORDINAL BET ARENA — TOP WINNERS</b>\n"]
+            for i, r in enumerate(lb_rows, 1):
+                medal = ["🥇", "🥈", "🥉"][i - 1] if i <= 3 else f"<b>#{i}</b>"
+                lines.append(f"{medal} {html.escape(str(r['name']))} — <b>{r['score']:,.0f}</b> ({r['wins']}W)")
+            if not lb_rows:
+                lines.append("<i>No settled bets yet — play /bet to claim #1!</i>")
+            await send_telegram_photo(chat_id, png, "\n".join(lines), {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "👤 Profile", "callback_data": "hub:profile"}]]})
         return
 
     if action == "noop":
@@ -4764,8 +4916,25 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             ),
             "wheel": (
                 "🎡 <b>NEON RISK WHEEL — RULES &amp; PAYOUTS</b>\n"
-                "• 8 equal segments: <code>0x, 0x, 0.4x, 0.8x, 1.1x, 1.3x, 1.5x, 1.9x</code>.\n"
-                "• Partial returns (0.4x / 0.8x) credit back cleanly as <b>PARTIAL RETURN</b>."
+                "• 8 equal segments: <code>0x, 0x, 0x, 0x, 1.1x, 1.3x, 1.5x, 1.9x</code>.\n"
+                "• Land on any winning wedge for instant 1.1x to 1.9x payout!"
+            ),
+            "7up": (
+                "7️⃣ <b>7UP / 7DOWN (2d6) — RULES &amp; PAYOUTS</b>\n"
+                "• Two live Telegram 🎲 dice roll (sum 2–12).\n"
+                "• <b>DOWN (2–6)</b> pays <b>1.90x</b> | <b>UP (8–12)</b> pays <b>1.90x</b>.\n"
+                "• <b>LUCKY 7 (Exact 7)</b> pays a massive <b>4.50x</b>!"
+            ),
+            "dart": (
+                "🎯 <b>BULLSEYE LIVE DART — RULES &amp; PAYOUTS</b>\n"
+                "• Live Telegram 🎯 dartboard throw (1–6).\n"
+                "• <b>Inner Ring (4–5)</b> pays <b>1.20x</b> | <b>Bullseye (6)</b> pays <b>2.50x</b>!\n"
+                "• Miss / Outer Ring (1–3) = House Wins."
+            ),
+            "slots": (
+                "🎰 <b>NEON LUCKY SLOTS — RULES &amp; PAYOUTS</b>\n"
+                "• Live Telegram 🎰 3-reel spin (64 outcomes).\n"
+                "• <b>2-of-a-Kind</b> pays <b>1.10x</b> | <b>Triple Match</b> pays <b>2.50x</b> | <b>777 Jackpot</b> pays <b>4.00x</b>!"
             ),
             "crash": (
                 "🚀 <b>SATOSHI CRASH — RULES &amp; PAYOUTS</b>\n"
@@ -4950,18 +5119,17 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
 
     if action == "bet_menu":
         g_id = parts[1] if len(parts) > 1 else "all"
+        msg_obj = callback_query.get("message", {})
+        msg_id = msg_obj.get("message_id", 0)
+        is_text_msg = bool(msg_obj.get("text"))
+        is_priv_cb = (chat.get("type") == "private")
         if g_id == "all":
-            btn = {"text": "🚀 Launch 10-Game Mini-App", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
-            games_kb = {
-                "inline_keyboard": [
-                    [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
-                    [{"text": "💣 Live Mines", "callback_data": "bet_menu:mines"}, {"text": "🃏 Live Hi-Lo", "callback_data": "bet_menu:hilo"}],
-                    [{"text": "🎡 Risk Wheel", "callback_data": "bet_menu:wheel"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
-                    [{"text": "✊ RPS Clash", "callback_data": "bet_menu:rps"}, {"text": "📜 Rules & Odds", "callback_data": f"cmd_bet_help:{user_id}"}],
-                    [btn]
-                ]
-            }
-            await send_telegram_message(chat_id, "🎰 <b>ORDINAL BET ARENA — LIVE GAMES</b>\nSelect a game to play directly in Telegram:", games_kb)
+            games_kb = _build_bet_games_keyboard(user_id, is_private=is_priv_cb)
+            menu_txt = "🎰 <b>ORDINAL BET ARENA — LIVE CASINO</b>\nSelect a game to play directly in Telegram:"
+            if msg_id and is_text_msg:
+                await edit_telegram_message(chat_id, msg_id, menu_txt, games_kb)
+            else:
+                await send_telegram_message(chat_id, menu_txt, games_kb)
             return
 
         if g_id in ("mines", "hilo"):
@@ -4986,7 +5154,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             await send_telegram_message(chat_id, f"🎮 <b>LIVE {g_id.upper()} — SELECT STAKE</b>\n{desc}", {"inline_keyboard": rows})
             return
 
-        default_choice = "high" if g_id == "dice" else ("heads" if g_id == "coinflip" else ("rock" if g_id == "rps" else "1.5"))
+        default_choice = "high" if g_id == "dice" else ("heads" if g_id == "coinflip" else ("rock" if g_id == "rps" else ("up" if g_id == "7up" else ("1.5" if g_id == "crash" else "play"))))
         rows = []
         if g_id == "dice":
             rows.append([
@@ -4996,6 +5164,12 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             rows.append([
                 {"text": "1️⃣ Odd 100🔮", "callback_data": f"bet_repeat:{user_id}:dice:p:100:odd"},
                 {"text": "2️⃣ Even 100🔮", "callback_data": f"bet_repeat:{user_id}:dice:p:100:even"}
+            ])
+        elif g_id == "7up":
+            rows.append([
+                {"text": "⬇️ Down (2-6) 1.9x", "callback_data": f"bet_repeat:{user_id}:7up:p:100:down"},
+                {"text": "7️⃣ Lucky 7 (4.5x!)", "callback_data": f"bet_repeat:{user_id}:7up:p:100:7"},
+                {"text": "⬆️ Up (8-12) 1.9x", "callback_data": f"bet_repeat:{user_id}:7up:p:100:up"}
             ])
         elif g_id == "coinflip":
             rows.append([
@@ -5008,6 +5182,12 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 {"text": "✋ Paper 100🔮", "callback_data": f"bet_repeat:{user_id}:rps:p:100:paper"},
                 {"text": "✌️ Scissors 100🔮", "callback_data": f"bet_repeat:{user_id}:rps:p:100:scissors"}
             ])
+        elif g_id == "crash":
+            rows.append([
+                {"text": "🚀 1.25x (100🔮)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.25"},
+                {"text": "🚀 1.50x (100🔮)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.5"},
+                {"text": "🚀 1.90x (100🔮)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.9"}
+            ])
         rows.append([
             {"text": "🔮 100", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:100:{default_choice}"},
             {"text": "🔮 250", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:250:{default_choice}"},
@@ -5019,11 +5199,11 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             {"text": "🎟 250", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:250:{default_choice}"}
         ])
         rows.append([{"text": "📜 Rules & Payouts", "callback_data": f"bet_rules:{g_id}"}, {"text": "⬅️ All Games", "callback_data": "bet_menu:all"}])
-        await send_telegram_message(
-            chat_id,
-            f"🎮 <b>{g_id.upper()} — TELEGRAM QUICK PLAY</b>\nTap a bet below to play immediately:",
-            {"inline_keyboard": rows}
-        )
+        menu_txt = f"🎮 <b>{g_id.upper()} — QUICK PLAY</b>\nTap a stake below to play immediately:"
+        if msg_id and is_text_msg:
+            await edit_telegram_message(chat_id, msg_id, menu_txt, {"inline_keyboard": rows})
+        else:
+            await send_telegram_message(chat_id, menu_txt, {"inline_keyboard": rows})
         return
 
     if action == "pvp_accept_bet":
@@ -5091,15 +5271,14 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
 
     elif action in ("cmd_wallet", "cmd_deposit_info", "cmd_bet_help", "cmd_profile"):
         if action == "cmd_profile":
-            from app.betting_engine import get_user_wallet_summary
+            from app.betting_engine import get_user_wallet_summary, get_player_profile_stats
             from app.banner_engine import generate_profile_banner
             w = get_user_wallet_summary(user_id)
-            conn = get_db_connection()
-            played = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'", (user_id, user_id)).fetchone()["c"]
-            won_c = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE winner_id = ? AND status = 'finished'", (user_id,)).fetchone()["c"]
-            conn.close()
-            png = generate_profile_banner(w, played, won_c)
-            await send_telegram_photo(chat_id, png, f"👤 <b>Profile Card</b> • 🔮 {w['pearls_balance']} | 🎟 {w['tickets_balance']}")
+            p_name = callback_query.get("from", {}).get("first_name", "Player")
+            w["first_name"] = p_name
+            st = get_player_profile_stats(user_id)
+            png = generate_profile_banner(w, st["played"], st["won"], stats=st)
+            await send_telegram_photo(chat_id, png, _format_profile_caption(p_name, user_id, w, st))
         elif action == "cmd_wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)

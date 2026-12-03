@@ -122,6 +122,42 @@ BETTING_GAMES = {
         "bot_multiplier": 1.90,
         "bot_odds_info": "Beat Tactical AI Bot for 1.90x",
     },
+    "7up": {
+        "id": "7up",
+        "name": "7UP / 7DOWN (2d6)",
+        "icon": "7️⃣",
+        "category": "instant",
+        "tagline": "Roll 2 Live Dice: Under 7 (1.9x) • Over 7 (1.9x) • Lucky 7 (4.5x!)",
+        "supports_pvp": False,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 4.50,
+        "bot_odds_info": "Down 2-6 (1.9x) • Up 8-12 (1.9x) • Exact 7 (4.5x)",
+    },
+    "dart": {
+        "id": "dart",
+        "name": "Bullseye Live Dart",
+        "icon": "🎯",
+        "category": "instant",
+        "tagline": "Live Telegram 🎯 Throw: Inner Ring 1.20x • Bullseye 2.50x!",
+        "supports_pvp": False,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 2.50,
+        "bot_odds_info": "Inner (4-5) 1.20x • Bullseye (6) 2.50x",
+    },
+    "slots": {
+        "id": "slots",
+        "name": "Neon Lucky Slots",
+        "icon": "🎰",
+        "category": "instant",
+        "tagline": "Live Telegram 🎰 Reels: Pair 1.1x • Triple 2.5x • 777 Jackpot 4.0x!",
+        "supports_pvp": False,
+        "supports_bot": True,
+        "pvp_multiplier": 1.80,
+        "bot_multiplier": 4.00,
+        "bot_odds_info": "2-of-a-Kind 1.1x • Triple 2.5x • 777 4.0x",
+    },
     "sprint2048": {
         "id": "sprint2048",
         "name": "2048 Score Sprint",
@@ -565,7 +601,7 @@ def get_house_treasury_stats() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, stake: float, payload: Dict[str, Any]) -> Dict[str, Any]:
     _validate_resource_and_stake(resource_type, stake)
-    if game_type not in ("coinflip", "dice", "wheel", "crash", "rps", "roulette", "towers"):
+    if game_type not in ("coinflip", "dice", "7up", "dart", "slots", "wheel", "crash", "rps", "roulette", "towers"):
         raise HTTPException(status_code=400, detail="Game uses interactive multi-step session.")
 
     match_id = "BET-" + str(uuid.uuid4())[:10].upper()
@@ -622,6 +658,65 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                     "parity": "odd" if roll % 2 == 1 else "even",
                     "won": win
                 }
+
+            elif game_type == "7up":
+                raw_c = str(payload.get("choice") or "up").strip().lower()
+                c_map = {"u": "up", "up": "up", "high": "up", "over": "up", "d": "down", "down": "down", "low": "down", "under": "down", "7": "7", "seven": "7", "exact": "7"}
+                mode = c_map.get(raw_c, "up")
+                fd1, fd2 = payload.get("forced_d1"), payload.get("forced_d2")
+                d1 = int(fd1) if (fd1 is not None and 1 <= int(fd1) <= 6) else (secrets.randbelow(6) + 1)
+                d2 = int(fd2) if (fd2 is not None and 1 <= int(fd2) <= 6) else (secrets.randbelow(6) + 1)
+                total = d1 + d2
+                if mode == "down":
+                    win = total < 7
+                    mult = 1.90 if win else 0.0
+                elif mode == "up":
+                    win = total > 7
+                    mult = 1.90 if win else 0.0
+                else:
+                    win = total == 7
+                    mult = 4.50 if win else 0.0
+                outcome_detail = {"choice": mode, "die1": d1, "die2": d2, "total": total, "won": win}
+
+            elif game_type == "dart":
+                fd = payload.get("forced_dart")
+                dart_val = int(fd) if (fd is not None and 1 <= int(fd) <= 6) else (secrets.randbelow(6) + 1)
+                if dart_val == 6:
+                    mult = 2.50
+                    zone = "BULLSEYE!"
+                elif dart_val in (4, 5):
+                    mult = 1.20
+                    zone = "INNER RING"
+                elif dart_val in (2, 3):
+                    mult = 0.0
+                    zone = "OUTER RING"
+                else:
+                    mult = 0.0
+                    zone = "MISS"
+                win = mult > 1.0
+                outcome_detail = {"dart_val": dart_val, "zone": zone, "won": win}
+
+            elif game_type == "slots":
+                fs = payload.get("forced_slot")
+                slot_val = int(fs) if (fs is not None and 1 <= int(fs) <= 64) else (secrets.randbelow(64) + 1)
+                v0 = slot_val - 1
+                syms = ["BAR", "CHR", "GEM", "7"]
+                r0, r1, r2 = syms[v0 & 3], syms[(v0 >> 2) & 3], syms[(v0 >> 4) & 3]
+                reels = [r0, r1, r2]
+                if slot_val == 64:
+                    mult = 4.00
+                    combo = "777 JACKPOT!"
+                elif slot_val in (1, 22, 43):
+                    mult = 2.50
+                    combo = f"TRIPLE {r0}!"
+                elif r0 == r1 or r1 == r2 or r0 == r2:
+                    mult = 1.10
+                    combo = "DOUBLE MATCH"
+                else:
+                    mult = 0.0
+                    combo = "NO MATCH"
+                win = mult > 1.0
+                outcome_detail = {"slot_val": slot_val, "reels": reels, "combo": combo, "won": win}
 
             elif game_type == "wheel":
                 segments = [0.0, 0.0, 0.0, 0.0, 1.1, 1.3, 1.5, 1.9]
@@ -1528,3 +1623,191 @@ def get_bet_leaderboard() -> Dict[str, Any]:
         "top_pearls": [dict(r) for r in top_pearls],
         "top_tickets": [dict(r) for r in top_tickets]
     }
+
+
+# ---------------------------------------------------------------------------
+# VIP Rank Progression, Shorthand Bet Parser & Player Tipping
+# ---------------------------------------------------------------------------
+VIP_RANKS = [
+    (0, "Rookie"),
+    (2500, "Challenger"),
+    (10000, "Tactician"),
+    (25000, "High Roller"),
+    (60000, "Shark"),
+    (150000, "Elite"),
+    (350000, "Legend"),
+    (750000, "Ordinal Emperor"),
+]
+
+
+def parse_bet_amount(raw: str, balance: float = 0.0) -> float:
+    """Parses shorthand amounts like 500, 1k, 2.5k, 1m, all, half."""
+    s = str(raw or "").strip().lower().replace(",", "")
+    if not s:
+        raise ValueError("Empty amount")
+    if s in ("all", "max", "allin"):
+        if balance <= 0:
+            raise ValueError("Balance is 0")
+        return round(float(balance), 2)
+    if s == "half":
+        if balance <= 0:
+            raise ValueError("Balance is 0")
+        return round(float(balance) / 2.0, 2)
+    mult = 1.0
+    if s.endswith("k"):
+        mult = 1000.0
+        s = s[:-1]
+    elif s.endswith("m"):
+        mult = 1000000.0
+        s = s[:-1]
+    val = float(s) * mult
+    if val <= 0 or math.isnan(val) or math.isinf(val):
+        raise ValueError("Invalid amount")
+    return round(val, 2)
+
+
+def get_player_profile_stats(telegram_id: int) -> Dict[str, Any]:
+    """Computes full betting KPIs, win streak, and 8-tier VIP rank from bet_matches."""
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """SELECT resource_type, stake, payout_amount, winner_id
+               FROM bet_matches
+               WHERE (p1_id = ? OR p2_id = ?) AND status = 'finished'
+               ORDER BY id DESC""",
+            (telegram_id, telegram_id),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    played = len(rows)
+    won = 0
+    total_profit = 0.0
+    total_loss = 0.0
+    biggest_win = 0.0
+    wager_eq = 0.0
+    streak = 0
+    streak_broken = False
+
+    for r in rows:
+        stake = float(r["stake"] or 0.0)
+        payout = float(r["payout_amount"] or 0.0)
+        res_t = str(r["resource_type"] or "pearls")
+        is_win = (int(r["winner_id"] or 0) == int(telegram_id)) and (payout > stake)
+        # Weight tickets 2x in Pearl-equivalent wager progression
+        wager_eq += stake * (2.0 if res_t == "tickets" else 1.0)
+        if is_win:
+            won += 1
+            profit = payout - stake
+            total_profit += profit
+            if profit > biggest_win:
+                biggest_win = profit
+            if not streak_broken:
+                streak += 1
+        else:
+            if payout < stake:
+                total_loss += (stake - payout)
+            streak_broken = True
+
+    rank_idx = 0
+    for i, (req, _) in enumerate(VIP_RANKS):
+        if wager_eq >= req:
+            rank_idx = i
+    prev_req, rank_name = VIP_RANKS[rank_idx]
+    if rank_idx < len(VIP_RANKS) - 1:
+        next_req, next_name = VIP_RANKS[rank_idx + 1]
+    else:
+        next_req, next_name = prev_req, rank_name
+
+    return {
+        "played": played,
+        "won": won,
+        "lost": max(0, played - won),
+        "total_profit": _fmt_amt(total_profit),
+        "total_loss": _fmt_amt(total_loss),
+        "net_pnl": _fmt_amt(total_profit - total_loss),
+        "biggest_win": _fmt_amt(biggest_win),
+        "current_streak": streak,
+        "wager_eq": _fmt_amt(wager_eq),
+        "rank_idx": rank_idx,
+        "rank_name": rank_name,
+        "prev_rank_wager": float(prev_req),
+        "next_rank_wager": float(next_req),
+        "next_rank_name": next_name,
+    }
+
+
+def transfer_player_tip(sender_id: int, recipient_id: int, resource_type: str, amount: float) -> Dict[str, Any]:
+    """Safely transfers Pearls or Tickets from one player vault to another."""
+    if sender_id == recipient_id:
+        raise HTTPException(status_code=400, detail="You cannot tip yourself!")
+    if resource_type not in ("pearls", "tickets"):
+        raise HTTPException(status_code=400, detail="Resource must be pearls (p) or tickets (t).")
+    amt = _fmt_amt(amount)
+    if amt < 10:
+        raise HTTPException(status_code=400, detail="Minimum tip is 10.")
+
+    col = "pearls_balance" if resource_type == "pearls" else "tickets_balance"
+    tip_ref = "TIP-" + str(uuid.uuid4())[:8].upper()
+    conn = get_db_connection()
+    try:
+        with conn:
+            ru = conn.execute("SELECT telegram_id FROM users WHERE telegram_id = ?", (recipient_id,)).fetchone()
+            if not ru:
+                raise HTTPException(status_code=404, detail="Recipient must /start the bot first before receiving tips.")
+            sw = ensure_wallet(conn, sender_id)
+            rw = ensure_wallet(conn, recipient_id)
+            s_bal = float(sw.get(col, 0.0) or 0.0)
+            if s_bal < amt:
+                raise HTTPException(status_code=400, detail=f"Insufficient {resource_type} balance ({s_bal:g}).")
+            new_s = _fmt_amt(s_bal - amt)
+            new_r = _fmt_amt(float(rw.get(col, 0.0) or 0.0) + amt)
+            conn.execute(f"UPDATE resource_wallets SET {col} = ? WHERE telegram_id = ?", (new_s, sender_id))
+            conn.execute(f"UPDATE resource_wallets SET {col} = ? WHERE telegram_id = ?", (new_r, recipient_id))
+            conn.execute(
+                """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                   VALUES (?, ?, 'tip_out', ?, ?, ?, ?)""",
+                (sender_id, resource_type, -amt, new_s, tip_ref, f"Tip to {recipient_id}"),
+            )
+            conn.execute(
+                """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                   VALUES (?, ?, 'tip_in', ?, ?, ?, ?)""",
+                (recipient_id, resource_type, amt, new_r, tip_ref, f"Tip from {sender_id}"),
+            )
+    finally:
+        conn.close()
+    return {
+        "tip_id": tip_ref,
+        "amount": amt,
+        "resource_type": resource_type,
+        "sender_balance": new_s,
+        "recipient_balance": new_r,
+    }
+
+
+def get_bet_leaderboard_banner_rows(limit: int = 8) -> List[Dict[str, Any]]:
+    """Returns top Bet Arena winners sorted by Pearl-equivalent total won."""
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """SELECT rw.telegram_id, u.first_name, u.username,
+                      COALESCE(rw.total_pearls_won, 0) + COALESCE(rw.total_tickets_won, 0) * 2.0 AS score,
+                      (SELECT COUNT(*) FROM bet_matches bm WHERE bm.winner_id = rw.telegram_id AND bm.status = 'finished') AS wins
+               FROM resource_wallets rw
+               LEFT JOIN users u ON u.telegram_id = rw.telegram_id
+               WHERE COALESCE(rw.total_pearls_won, 0) + COALESCE(rw.total_tickets_won, 0) > 0
+               ORDER BY score DESC
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [
+        {
+            "telegram_id": r["telegram_id"],
+            "name": r["first_name"] or r["username"] or f"Player_{r['telegram_id']}",
+            "score": _fmt_amt(r["score"]),
+            "wins": int(r["wins"] or 0),
+        }
+        for r in rows
+    ]
