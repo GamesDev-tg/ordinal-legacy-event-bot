@@ -1816,8 +1816,8 @@ async def handle_bot_message(message: Dict[str, Any]):
         bets_row = conn.execute("SELECT COUNT(*) as cnt, COALESCE(SUM(stake),0) as vol FROM bet_matches WHERE status='finished'").fetchone()
         dep_p = conn.execute("SELECT COALESCE(SUM(total_pearls_deposited),0) as s FROM resource_wallets").fetchone()["s"]
         dep_t = conn.execute("SELECT COALESCE(SUM(total_tickets_deposited),0) as s FROM resource_wallets").fetchone()["s"]
-        p_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='pearls' THEN stake - payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
-        t_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='tickets' THEN stake - payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
+        p_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='pearls' THEN stake - p1_payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
+        t_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='tickets' THEN stake - p1_payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
         top = conn.execute("SELECT p1_id, COUNT(*) as c, SUM(stake) as s FROM bet_matches WHERE status='finished' GROUP BY p1_id ORDER BY s DESC LIMIT 5").fetchall()
         conn.close()
         top_txt = "\n".join([f"• <code>{r['p1_id']}</code>: {r['c']} bets ({r['s']:g})" for r in top]) or "No bets yet."
@@ -2663,13 +2663,15 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"👑 <b>ORDINAL LEGACY: ADMIN COMMAND CENTER</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"🏦 <b>Betting Treasury & Deposits ({settings.DEPOSIT_ACCOUNT_USERNAME}):</b>\n"
-            f"• `/credit <id> <pearls|tickets> <amt>` — Credit user's resource balance\n"
-            f"• `/approve <DEP-XXXX>` — Approve & credit a pending deposit claim\n"
-            f"• `/reject <DEP-XXXX>` — Reject a deposit claim\n"
-            f"• `/housestats` — Inspect House Treasury reserves, PvP rake & Bot net P/L\n"
-            f"• `/setwithdraw <pause|open>` — Pause or open withdrawals\n\n"
-            f"🎪 <b>Festival & Seasonal Theme Engine:</b>\n"
-            f"• `/setfestival <arcade|diwali|christmas>` — Switch active festival & UI theme\n"
+            f"• <code>/credit &lt;id&gt; &lt;pearls|tickets&gt; &lt;amt&gt;</code> — Credit user's resource balance\n"
+            f"• <code>/approve &lt;DEP-XXXX&gt;</code> — Approve &amp; credit a pending deposit claim\n"
+            f"• <code>/reject &lt;DEP-XXXX&gt;</code> — Reject a deposit claim\n"
+            f"• <code>/housestats</code> — Inspect House Treasury reserves, PvP rake &amp; Bot net P/L\n"
+            f"• <code>/betstats</code> — Total bets, deposits, house net profit &amp; top bettors\n"
+            f"• <code>/setreserve &lt;p|t&gt; &lt;amt&gt;</code> — Set House Treasury reserve\n"
+            f"• <code>/setwithdraw &lt;pause|open&gt;</code> — Pause or open withdrawals\n\n"
+            f"🎪 <b>Festival &amp; Seasonal Theme Engine:</b>\n"
+            f"• <code>/setfestival &lt;arcade|diwali|christmas&gt;</code> — Switch active festival &amp; UI theme\n"
             f"• `/switchfestival` — Interactive festival switch panel with inline buttons\n"
             f"• `/festival` — Check active seasonal mode & games (also `/festivals`)\n\n"
             f"🕹️ <b>Arcade & Mini-Game Controls:</b>\n"
