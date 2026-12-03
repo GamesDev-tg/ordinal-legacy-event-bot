@@ -42,7 +42,10 @@ def generate_profile_banner(wallet: Dict[str, Any], matches_played: int = 0, mat
     f_med = _get_font(22)
     f_small = _get_font(15)
 
-    fname = str(wallet.get("first_name") or f"Player_{wallet.get('telegram_id')}")[:22]
+    import unicodedata
+    raw_name = str(wallet.get("first_name") or "")
+    ascii_name = unicodedata.normalize("NFKD", raw_name).encode("ascii", "ignore").decode("ascii").strip()
+    fname = (ascii_name or str(wallet.get("username") or "") or f"Player_{wallet.get('telegram_id')}")[:22]
     uid = wallet.get("telegram_id", "")
     draw.text((42, 34), "ORDINAL LEGACY • BET ARENA", fill="#F59E0B", font=f_title)
     draw.text((42, 66), f"Player: {fname}   |   ID: {uid}", fill="#BAE6FD", font=f_sub)
