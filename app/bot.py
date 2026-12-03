@@ -1137,7 +1137,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
-            "/credit", "/approve", "/reject", "/housestats", "/setwithdraw",
+            "/credit", "/approve", "/reject", "/housestats", "/setwithdraw", "/setreserve", "/betstats",
             "/userinfo", "/user", "/setpoints", "/addpoints", "/add",
             "/setwicks", "/resetwicks", "/refillallwicks", "/resetallwicks",
             "/setgharana", "/bypassverify", "/unverify", "/setcaptcha",
@@ -1508,8 +1508,8 @@ async def handle_bot_message(message: Dict[str, Any]):
                     if g_id == "dice":
                         payload["forced_roll"] = live_val
                     elif g_id == "rps":
-                        payload["forced_emoji_win"] = live_val >= 4
-                        payload["forced_emoji_mult"] = 1.50
+                        payload["forced_emoji_win"] = live_val >= 3
+                        payload["forced_emoji_mult"] = 1.45
                     elif g_id in ("coinflip", "roulette", "wheel", "towers"):
                         payload["forced_emoji_win"] = live_val >= 5
                     else:
@@ -4361,8 +4361,8 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     if g_id == "dice":
                         payload["forced_roll"] = live_val
                     elif g_id == "rps":
-                        payload["forced_emoji_win"] = live_val >= 4
-                        payload["forced_emoji_mult"] = 1.50
+                        payload["forced_emoji_win"] = live_val >= 3
+                        payload["forced_emoji_mult"] = 1.45
                     elif g_id in ("coinflip", "roulette", "wheel", "towers"):
                         payload["forced_emoji_win"] = live_val >= 5
                     else:
