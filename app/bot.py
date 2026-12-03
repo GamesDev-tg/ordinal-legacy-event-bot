@@ -4366,7 +4366,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         elif sub == "wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)
-        w["first_name"] = first_name
+            w["first_name"] = callback_query.get("from", {}).get("first_name", "Player")
             w_text = (
                 f"💰 <b>YOUR RESOURCE VAULT</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
