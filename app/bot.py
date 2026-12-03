@@ -1527,16 +1527,16 @@ async def handle_bot_message(message: Dict[str, Any]):
                     f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
                     f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
                 )
-                try:
-                    from app.banner_engine import generate_dice_result_banner, generate_game_result_banner
-                    if g_id == "dice":
-                        png = generate_dice_result_banner(first_name, res_t, res["stake"], res["payout"], won, res.get("outcome", {}))
-                    else:
+                if g_id == "dice":
+                    await send_telegram_message(chat_id, caption, rep_kb)
+                else:
+                    try:
+                        from app.banner_engine import generate_game_result_banner
                         summary = f"Multiplier: {res['multiplier']}x | Choice: {choice_arg}"
                         png = generate_game_result_banner(g_id, first_name, res_t, res["stake"], res["payout"], res["multiplier"], summary)
-                    await send_telegram_photo(chat_id, png, caption, rep_kb)
-                except Exception:
-                    await send_telegram_message(chat_id, caption, rep_kb)
+                        await send_telegram_photo(chat_id, png, caption, rep_kb)
+                    except Exception:
+                        await send_telegram_message(chat_id, caption, rep_kb)
             except Exception as e:
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
             return
@@ -4330,17 +4330,17 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     f"• Stake: <b>{res['stake']} {icon}</b> | Payout: <b>{res['payout']} {icon} ({res['multiplier']}x)</b>\n"
                     f"• 💰 New Balance: <b>{res['new_balance']} {icon}</b>"
                 )
-                try:
-                    from app.banner_engine import generate_dice_result_banner, generate_game_result_banner
-                    p_name = callback_query.get("from", {}).get("first_name", "Player")
-                    if g_id == "dice":
-                        png = generate_dice_result_banner(p_name, res_t, res["stake"], res["payout"], won, res.get("outcome", {}))
-                    else:
+                if g_id == "dice":
+                    await send_telegram_message(chat_id, caption, rep_kb)
+                else:
+                    try:
+                        from app.banner_engine import generate_game_result_banner
+                        p_name = callback_query.get("from", {}).get("first_name", "Player")
                         summary = f"Multiplier: {res['multiplier']}x | Choice: {extra}"
                         png = generate_game_result_banner(g_id, p_name, res_t, res["stake"], res["payout"], res["multiplier"], summary)
-                    await send_telegram_photo(chat_id, png, caption, rep_kb)
-                except Exception:
-                    await send_telegram_message(chat_id, caption, rep_kb)
+                        await send_telegram_photo(chat_id, png, caption, rep_kb)
+                    except Exception:
+                        await send_telegram_message(chat_id, caption, rep_kb)
             except Exception as e:
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
         return
