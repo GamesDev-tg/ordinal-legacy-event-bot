@@ -67,6 +67,14 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> 
         )
         conn.commit()
         log.info("Credited %s %s to user_id=%s (%s) [tx=%s]", amount, res_type, uid, clean_name, tx_id)
+        try:
+            import sys
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            from app.bot import send_bot_log_sync
+            icon = "🔮" if res_type == "pearls" else "🎟"
+            send_bot_log_sync(f"🏦 <b>[AUTO DEPOSIT]</b> <b>{amount:g} {icon}</b> credited to <code>{uid}</code> ({clean_name}) | Bal: <b>{new_bal:g} {icon}</b>")
+        except Exception as e:
+            log.warning("Log channel notify failed: %s", e)
         return True
     finally:
         conn.close()
