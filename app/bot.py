@@ -391,6 +391,24 @@ async def send_telegram_message(
     else:
         formatted_text = text
 
+    if len(formatted_text) > 3950:
+        chunks = []
+        cur = ""
+        for ln in formatted_text.split("\n"):
+            if len(cur) + len(ln) + 1 > 3850 and cur:
+                chunks.append(cur)
+                cur = ln
+            else:
+                cur = (cur + "\n" + ln) if cur else ln
+        if cur:
+            chunks.append(cur)
+        ok_all = True
+        for idx_c, ch_txt in enumerate(chunks):
+            rm = reply_markup if idx_c == len(chunks) - 1 else None
+            ok_c = await send_telegram_message(chat_id, ch_txt, rm, parse_mode=parse_mode)
+            ok_all = ok_all and ok_c
+        return ok_all
+
     payload = {"chat_id": chat_id, "text": formatted_text}
     if parse_mode:
         payload["parse_mode"] = parse_mode
@@ -1110,6 +1128,212 @@ async def run_in_chat_mithai(chat_id: int, user_id: int):
     except Exception as e:
         await send_telegram_message(chat_id, f"⚠️ *Error playing Mithai*: {str(e)}")
 
+
+def render_admin_help_page(page: int = 1) -> tuple[str, dict]:
+    page = max(1, min(4, int(page)))
+    if page == 1:
+        txt = (
+            f"👑 <b>ADMIN COMMAND CENTER — Page 1/4</b>\n"
+            f"🏦 <b>Betting Treasury, Deposits &amp; Analytics</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• <code>/betstats</code> (or <code>/botstats</code>) — Full Bet Arena analytics (Overview, By-Game, Top Bettors)\n"
+            f"• <code>/housestats</code> — House Treasury reserves, PvP 10% rake &amp; Bot net P/L\n"
+            f"• <code>/pendingdeposits</code> — List pending deposit claims with 1-tap Approve/Reject\n"
+            f"• <code>/credit &lt;id&gt; &lt;pearls|tickets&gt; &lt;amt&gt;</code> — Credit user's resource balance\n"
+            f"• <code>/approve &lt;DEP-XXXX&gt;</code> — Approve &amp; credit a deposit claim\n"
+            f"• <code>/reject &lt;DEP-XXXX&gt;</code> — Reject a deposit claim\n"
+            f"• <code>/setreserve &lt;p|t&gt; &lt;amt&gt;</code> — Set House Treasury reserve cap\n"
+            f"• <code>/setwithdraw &lt;pause|open&gt;</code> — Pause or open withdrawals\n\n"
+            f"🏦 <i>Deposit Account: {settings.DEPOSIT_ACCOUNT_USERNAME} ({settings.DEPOSIT_ACCOUNT_ID})</i>"
+        )
+    elif page == 2:
+        txt = (
+            f"👑 <b>ADMIN COMMAND CENTER — Page 2/4</b>\n"
+            f"👥 <b>Player Management &amp; Moderation</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• <code>/userinfo &lt;id/@user&gt;</code> (or <code>/user</code>) — Deep player dossier\n"
+            f"• <code>/setpoints &lt;id&gt; &lt;pts&gt;</code> — Set exact sparks score\n"
+            f"• <code>/addpoints &lt;id&gt; &lt;pts&gt;</code> (or <code>/add</code>) — Add/deduct sparks\n"
+            f"• <code>/setwicks &lt;id&gt; &lt;0-10&gt;</code> — Set user's stamina wicks\n"
+            f"• <code>/resetwicks &lt;id&gt;</code> — Refill user to 10/10 wicks\n"
+            f"• <code>/setgharana &lt;id&gt; &lt;1-4&gt;</code> — Transfer Gharana (1=Surya, 2=Agni, 3=Chandra, 4=Vayu)\n"
+            f"• <code>/bypassverify &lt;id&gt;</code> / <code>/unverify &lt;id&gt;</code> — Toggle group verification\n"
+            f"• <code>/setcaptcha &lt;id&gt;</code> — Force captcha check on player\n"
+            f"• <code>/unlockcaptcha &lt;id&gt;</code> / <code>/unlockallcaptcha</code> — Lift captcha locks\n"
+            f"• <code>/deleteuser &lt;id&gt;</code> — Delete test/unwanted user record\n"
+            f"• <code>/addadmin &lt;id&gt;</code> / <code>/deladmin &lt;id&gt;</code> / <code>/admins</code> — Manage admins"
+        )
+    elif page == 3:
+        txt = (
+            f"👑 <b>ADMIN COMMAND CENTER — Page 3/4</b>\n"
+            f"🎪 <b>Festivals, Arcade &amp; Live Drops</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• <code>/setfestival &lt;arcade|diwali|christmas&gt;</code> — Switch active theme\n"
+            f"• <code>/switchfestival</code> / <code>/festival</code> — Interactive theme switcher\n"
+            f"• <code>/broadcast &lt;msg&gt;</code> — Send announcement to all players\n"
+            f"• <code>/setsparks &lt;num&gt;</code> / <code>/settarget &lt;num&gt;</code> — Community sparks &amp; goal\n"
+            f"• <code>/dropdiya [claims]</code> — Drop Sacred Flash Diya in group\n"
+            f"• <code>/droptrivia</code> (or <code>/riddle</code>) — Drop Festive Trivia in group\n"
+            f"• <code>/dropbox</code> (or <code>/luckybox</code>) — Drop Golden Box in group\n"
+            f"• <code>/ludo [2-8]</code> · <code>/c4</code> · <code>/2048</code> · <code>/wordle</code> — Arcade lobbies\n"
+            f"• <code>/duel</code> · <code>/dice</code> · <code>/rps</code> · <code>/flip</code> · <code>/arcade</code> — Quick games"
+        )
+    else:
+        txt = (
+            f"👑 <b>ADMIN COMMAND CENTER — Page 4/4</b>\n"
+            f"⚙️ <b>Audits, Backups &amp; Database Controls</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• <code>/stopevent</code> / <code>/resumeevent</code> / <code>/eventstatus</code> — Freeze/resume plays\n"
+            f"• <code>/adminstats</code> (or <code>/userstats</code>) — Player &amp; contribution audit\n"
+            f"• <code>/auditscores</code> / <code>/tierusers &lt;0-5&gt;</code> / <code>/exportrewards</code> — Final winners &amp; CSV\n"
+            f"• <code>/recoverscores</code> / <code>/fixscores</code> / <code>/recoverextra</code> — Score calibration\n"
+            f"• <code>/setlogschat &lt;id&gt;</code> / <code>/setbackupchat &lt;id&gt;</code> / <code>/getchats</code> / <code>/testlog</code>\n"
+            f"• <code>/backup</code> (or <code>/snapshot</code>) / <code>/restore</code> — Disaster recovery\n"
+            f"• <code>/refillallwicks</code> / <code>/resetshubh</code> — Global stamina/booster reset\n"
+            f"• <code>/resetscores CONFIRM</code> / <code>/resetevent CONFIRM</code> / <code>/resetreferrals CONFIRM</code>\n"
+            f"• <code>/cleandummy</code> / <code>/syncreferrals</code> / <code>/syncbot</code> — Maintenance\n"
+            f"• <code>/query &lt;SQL&gt;</code> — Execute raw SQL query (Admin Only)"
+        )
+
+    nav_row = []
+    if page > 1:
+        nav_row.append({"text": "⬅️ Prev", "callback_data": f"adminhelp_page:{page - 1}"})
+    nav_row.append({"text": f"📄 {page} / 4", "callback_data": "noop"})
+    if page < 4:
+        nav_row.append({"text": "Next ➡️", "callback_data": f"adminhelp_page:{page + 1}"})
+
+    cat_row = [
+        {"text": ("• 🏦 Bet •" if page == 1 else "🏦 Bet"), "callback_data": "adminhelp_page:1"},
+        {"text": ("• 👥 Users •" if page == 2 else "👥 Users"), "callback_data": "adminhelp_page:2"},
+        {"text": ("• 🎪 Events •" if page == 3 else "🎪 Events"), "callback_data": "adminhelp_page:3"},
+        {"text": ("• ⚙️ DB •" if page == 4 else "⚙️ DB"), "callback_data": "adminhelp_page:4"},
+    ]
+    kb = {"inline_keyboard": [nav_row, cat_row]}
+    return txt, kb
+
+
+def render_betstats_page(tab: str = "overview") -> tuple[str, dict]:
+    tab = tab if tab in ("overview", "games", "top") else "overview"
+    conn = get_db_connection()
+    try:
+        if tab == "overview":
+            tot = conn.execute(
+                """SELECT
+                    COUNT(*) as total_finished,
+                    SUM(CASE WHEN mode='bot' THEN 1 ELSE 0 END) as bot_cnt,
+                    SUM(CASE WHEN mode='pvp' THEN 1 ELSE 0 END) as pvp_cnt,
+                    COALESCE(SUM(CASE WHEN resource_type='pearls' THEN stake ELSE 0 END), 0) as p_vol,
+                    COALESCE(SUM(CASE WHEN resource_type='pearls' THEN payout_amount ELSE 0 END), 0) as p_pay,
+                    COALESCE(SUM(CASE WHEN resource_type='pearls' AND mode='bot' THEN stake - payout_amount ELSE 0 END), 0) as p_bot_net,
+                    COALESCE(SUM(CASE WHEN resource_type='pearls' AND mode='pvp' THEN house_fee ELSE 0 END), 0) as p_pvp_rake,
+                    COALESCE(SUM(CASE WHEN resource_type='tickets' THEN stake ELSE 0 END), 0) as t_vol,
+                    COALESCE(SUM(CASE WHEN resource_type='tickets' THEN payout_amount ELSE 0 END), 0) as t_pay,
+                    COALESCE(SUM(CASE WHEN resource_type='tickets' AND mode='bot' THEN stake - payout_amount ELSE 0 END), 0) as t_bot_net,
+                    COALESCE(SUM(CASE WHEN resource_type='tickets' AND mode='pvp' THEN house_fee ELSE 0 END), 0) as t_pvp_rake
+                   FROM bet_matches WHERE status = 'finished'"""
+            ).fetchone()
+            act_cnt = conn.execute("SELECT COUNT(*) as c FROM bet_matches WHERE status IN ('waiting', 'active')").fetchone()["c"]
+            w_row = conn.execute(
+                """SELECT
+                    COUNT(*) as wallets,
+                    COALESCE(SUM(pearls_balance), 0) as p_bal,
+                    COALESCE(SUM(pearls_locked), 0) as p_lock,
+                    COALESCE(SUM(total_pearls_deposited), 0) as p_dep,
+                    COALESCE(SUM(tickets_balance), 0) as t_bal,
+                    COALESCE(SUM(tickets_locked), 0) as t_lock,
+                    COALESCE(SUM(total_tickets_deposited), 0) as t_dep
+                   FROM resource_wallets"""
+            ).fetchone()
+            tr = conn.execute("SELECT * FROM house_treasury WHERE id = 1").fetchone()
+            p_res = float(tr["pearls_reserve"] or 0) if tr else 0.0
+            t_res = float(tr["tickets_reserve"] or 0) if tr else 0.0
+            pend_deps = conn.execute("SELECT COUNT(*) as c FROM deposit_requests WHERE status = 'pending'").fetchone()["c"]
+
+            p_total_house = float(tot["p_bot_net"] or 0) + float(tot["p_pvp_rake"] or 0)
+            t_total_house = float(tot["t_bot_net"] or 0) + float(tot["t_pvp_rake"] or 0)
+
+            txt = (
+                f"📊 <b>ARENA ANALYTICS — OVERVIEW (1/3)</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"🎲 <b>Matches</b>: <b>{tot['total_finished'] or 0:,}</b> finished (🤖 {tot['bot_cnt'] or 0:,} Bot · ⚔️ {tot['pvp_cnt'] or 0:,} PvP) | ⏳ Active: <b>{act_cnt}</b>\n"
+                f"👥 <b>Active Wallets</b>: <b>{w_row['wallets'] or 0:,}</b> | 📥 Pending Deposits: <b>{pend_deps}</b>\n\n"
+                f"🔮 <b>PEARLS ECONOMY</b>:\n"
+                f"• Wagered: <code>{float(tot['p_vol'] or 0):,.1f}</code> | Paid Out: <code>{float(tot['p_pay'] or 0):,.1f}</code>\n"
+                f"• Deposited: <code>{float(w_row['p_dep'] or 0):,.1f}</code> | User Balances: <code>{float(w_row['p_bal'] or 0):,.1f}</code> (Locked: {float(w_row['p_lock'] or 0):,.1f})\n"
+                f"• House Net: <b>{p_total_house:+,.1f}</b> (Bot: {float(tot['p_bot_net'] or 0):+,.1f} | PvP Rake: +{float(tot['p_pvp_rake'] or 0):,.1f})\n"
+                f"• Treasury Reserve: <code>{p_res:,.1f} 🔮</code>\n\n"
+                f"🎟 <b>TICKETS ECONOMY</b>:\n"
+                f"• Wagered: <code>{float(tot['t_vol'] or 0):,.1f}</code> | Paid Out: <code>{float(tot['t_pay'] or 0):,.1f}</code>\n"
+                f"• Deposited: <code>{float(w_row['t_dep'] or 0):,.1f}</code> | User Balances: <code>{float(w_row['t_bal'] or 0):,.1f}</code> (Locked: {float(w_row['t_lock'] or 0):,.1f})\n"
+                f"• House Net: <b>{t_total_house:+,.1f}</b> (Bot: {float(tot['t_bot_net'] or 0):+,.1f} | PvP Rake: +{float(tot['t_pvp_rake'] or 0):,.1f})\n"
+                f"• Treasury Reserve: <code>{t_res:,.1f} 🎟</code>"
+            )
+        elif tab == "games":
+            rows = conn.execute(
+                """SELECT game_type,
+                    COUNT(*) as cnt,
+                    COALESCE(SUM(stake), 0) as vol,
+                    COALESCE(SUM(payout_amount), 0) as pay,
+                    COALESCE(SUM(CASE WHEN mode='bot' THEN stake - payout_amount ELSE house_fee END), 0) as h_net
+                   FROM bet_matches WHERE status = 'finished'
+                   GROUP BY game_type ORDER BY cnt DESC"""
+            ).fetchall()
+            lines = []
+            for r in rows:
+                lines.append(
+                    f"• <b>{str(r['game_type']).upper()}</b>: <b>{r['cnt']}</b> bets | Vol: <code>{float(r['vol']):,.0f}</code> | Paid: <code>{float(r['pay']):,.0f}</code> | House: <b>{float(r['h_net']):+,.1f}</b>"
+                )
+            body = "\n".join(lines) if lines else "<i>No finished bets recorded yet.</i>"
+            txt = (
+                f"🎮 <b>ARENA ANALYTICS — BY GAME (2/3)</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"{body}"
+            )
+        else:
+            rows = conn.execute(
+                """SELECT m.p1_id,
+                    COALESCE(u.username, '') as uname,
+                    COALESCE(u.first_name, m.p1_name, 'Player') as fname,
+                    COUNT(*) as cnt,
+                    COALESCE(SUM(m.stake), 0) as vol,
+                    COALESCE(SUM(m.payout_amount), 0) as pay
+                   FROM bet_matches m
+                   LEFT JOIN users u ON u.telegram_id = m.p1_id
+                   WHERE m.status = 'finished'
+                   GROUP BY m.p1_id, u.username, u.first_name, m.p1_name
+                   ORDER BY vol DESC LIMIT 10"""
+            ).fetchall()
+            lines = []
+            for idx, r in enumerate(rows, 1):
+                who = f"@{r['uname']}" if r['uname'] else html.escape(str(r['fname']))
+                net = float(r['pay'] or 0) - float(r['vol'] or 0)
+                lines.append(
+                    f"<b>{idx}.</b> {who} (<code>{r['p1_id']}</code>)\n"
+                    f"   └ {r['cnt']} bets | Staked: <code>{float(r['vol']):,.0f}</code> | Net: <b>{net:+,.1f}</b>"
+                )
+            body = "\n".join(lines) if lines else "<i>No bettors yet.</i>"
+            txt = (
+                f"🏆 <b>ARENA ANALYTICS — TOP 10 BETTORS (3/3)</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"{body}"
+            )
+    finally:
+        conn.close()
+
+    kb = {
+        "inline_keyboard": [
+            [
+                {"text": ("• 📊 Overview •" if tab == "overview" else "📊 Overview"), "callback_data": "betstats_page:overview"},
+                {"text": ("• 🎮 By Game •" if tab == "games" else "🎮 By Game"), "callback_data": "betstats_page:games"},
+                {"text": ("• 🏆 Top 10 •" if tab == "top" else "🏆 Top 10"), "callback_data": "betstats_page:top"},
+            ],
+            [
+                {"text": "🔄 Refresh", "callback_data": f"betstats_page:{tab}"}
+            ]
+        ]
+    }
+    return txt, kb
+
 async def handle_bot_message(message: Dict[str, Any]):
     chat = message.get("chat", {})
     chat_id = chat.get("id")
@@ -1183,7 +1407,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
-            "/credit", "/approve", "/reject", "/housestats", "/setwithdraw", "/setreserve", "/betstats", "/botstats",
+            "/credit", "/approve", "/reject", "/pendingdeposits", "/deposits", "/housestats", "/betstats", "/botstats", "/setwithdraw", "/setreserve",
             "/userinfo", "/user", "/setpoints", "/addpoints", "/add",
             "/setwicks", "/resetwicks", "/refillallwicks", "/resetallwicks",
             "/setgharana", "/bypassverify", "/unverify", "/setcaptcha",
@@ -1876,24 +2100,35 @@ async def handle_bot_message(message: Dict[str, Any]):
         if not is_admin(user_id):
             await send_telegram_message(chat_id, "⛔ Admin privileges required.")
             return
+        try:
+            txt, kb = render_betstats_page("overview")
+            await send_telegram_message(chat_id, txt, kb)
+        except Exception as e:
+            await send_telegram_message(chat_id, f"❌ Error loading /betstats: <code>{html.escape(str(e))}</code>")
+        return
+
+    elif text in ("/pendingdeposits", "/deposits"):
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
         conn = get_db_connection()
-        bets_row = conn.execute("SELECT COUNT(*) as cnt, COALESCE(SUM(stake),0) as vol FROM bet_matches WHERE status='finished'").fetchone()
-        dep_p = conn.execute("SELECT COALESCE(SUM(total_pearls_deposited),0) as s FROM resource_wallets").fetchone()["s"]
-        dep_t = conn.execute("SELECT COALESCE(SUM(total_tickets_deposited),0) as s FROM resource_wallets").fetchone()["s"]
-        p_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='pearls' THEN stake - p1_payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
-        t_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='tickets' THEN stake - p1_payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
-        top = conn.execute("SELECT p1_id, COUNT(*) as c, SUM(stake) as s FROM bet_matches WHERE status='finished' GROUP BY p1_id ORDER BY s DESC LIMIT 5").fetchall()
+        rows = conn.execute(
+            "SELECT id, telegram_id, resource_type, amount, tx_note, created_at FROM deposit_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 10"
+        ).fetchall()
         conn.close()
-        top_txt = "\n".join([f"• <code>{r['p1_id']}</code>: {r['c']} bets ({r['s']:g})" for r in top]) or "No bets yet."
-        await send_telegram_message(
-            chat_id,
-            f"📊 <b>ARENA ANALYTICS (/betstats)</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"• 🎲 <b>Total Bets</b>: <b>{bets_row['cnt']}</b> (Vol: <b>{bets_row['vol']:g}</b>)\n"
-            f"• 📥 <b>Total Deposits</b>: <b>{dep_p:g} 🔮</b> | <b>{dep_t:g} 🎟</b>\n"
-            f"• 🏦 <b>House Net Profit</b>: <b>{p_net:g} 🔮</b> | <b>{t_net:g} 🎟</b>\n\n"
-            f"🏆 <b>Top Bettors</b>:\n{top_txt}"
-        )
+        if not rows:
+            await send_telegram_message(chat_id, "✅ <b>No Pending Deposits!</b> All deposit claims have been processed.")
+            return
+        lines = ["📥 <b>PENDING DEPOSIT CLAIMS (Top 10)</b>\n━━━━━━━━━━━━━━━━━━━━━━"]
+        kb_rows = []
+        for r in rows:
+            icon = settings.SUPPORTED_RESOURCES.get(r["resource_type"], {}).get("icon", "💎")
+            lines.append(f"• <code>{r['id']}</code> — User <code>{r['telegram_id']}</code>: <b>{r['amount']:g} {icon}</b> (Note: <code>{html.escape(str(r['tx_note'] or '-'))}</code>)")
+            kb_rows.append([
+                {"text": f"✅ Approve {r['id']} (+{r['amount']:g} {icon})", "callback_data": f"dep_approve:{r['id']}"},
+                {"text": f"❌ Reject {r['id']}", "callback_data": f"dep_reject:{r['id']}"}
+            ])
+        await send_telegram_message(chat_id, "\n".join(lines), {"inline_keyboard": kb_rows})
         return
 
     elif text == "/play":
@@ -2723,95 +2958,16 @@ async def handle_bot_message(message: Dict[str, Any]):
             await send_telegram_message(chat_id, "⛔ *Access Denied*: You do not have administrator privileges.")
             await send_bot_log(f"🚨 *Security Alert*: Unauthorized user `{user_id}` attempted to access `/adminhelp`.")
             return
-        admin_help = (
-            f"👑 <b>ORDINAL LEGACY: ADMIN COMMAND CENTER</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏦 <b>Betting Treasury & Deposits ({settings.DEPOSIT_ACCOUNT_USERNAME}):</b>\n"
-            f"• <code>/credit &lt;id&gt; &lt;pearls|tickets&gt; &lt;amt&gt;</code> — Credit user's resource balance\n"
-            f"• <code>/approve &lt;DEP-XXXX&gt;</code> — Approve &amp; credit a pending deposit claim\n"
-            f"• <code>/reject &lt;DEP-XXXX&gt;</code> — Reject a deposit claim\n"
-            f"• <code>/housestats</code> — Inspect House Treasury reserves, PvP rake &amp; Bot net P/L\n"
-            f"• <code>/betstats</code> — Total bets, deposits, house net profit &amp; top bettors\n"
-            f"• <code>/setreserve &lt;p|t&gt; &lt;amt&gt;</code> — Set House Treasury reserve\n"
-            f"• <code>/setwithdraw &lt;pause|open&gt;</code> — Pause or open withdrawals\n\n"
-            f"🎪 <b>Festival &amp; Seasonal Theme Engine:</b>\n"
-            f"• <code>/setfestival &lt;arcade|diwali|christmas&gt;</code> — Switch active festival &amp; UI theme\n"
-            f"• `/switchfestival` — Interactive festival switch panel with inline buttons\n"
-            f"• `/festival` — Check active seasonal mode & games (also `/festivals`)\n\n"
-            f"🕹️ <b>Arcade & Mini-Game Controls:</b>\n"
-            f"• `/ludo [2-8]` — Create 2 to 8 Player Ludo arena lobby in group or DM\n"
-            f"• `/c4` or `/connect4` — Launch Connect 4 (Gravity 4-in-a-Row) vs AI/PvP\n"
-            f"• `/2048` — Launch 2048 Satoshis sliding merge challenge\n"
-            f"• `/wordle` — Launch 5-letter Crypto Wordle challenge\n"
-            f"• `/duel` or `/dice` — Launch Dice Duel against members or AI\n"
-            f"• `/rps` — Launch Elemental Clash (Fire, Water, Earth)\n"
-            f"• `/flip` — Launch Satoshi Coin Flip (Heads/Tails)\n"
-            f"• `/arcade` — View complete arcade dashboard & quick-play hub\n\n"
-            f"👥 <b>Player Management:</b>\n"
-            f"• `/userinfo <id/@user>` — Deep dossier on player\n"
-            f"• `/setpoints <id> <pts>` — Set exact hard sparks score\n"
-            f"• `/addpoints <id> <pts>` — Add/deduct sparks (also `/add`)\n"
-            f"• `/setwicks <id> <0-10>` — Set user's diya wicks\n"
-            f"• `/resetwicks <id>` — Refill user to 10/10 wicks\n"
-            f"• `/setgharana <id> <1-4>` — Transfer Gharana (1=Surya, 2=Agni, 3=Chandra, 4=Vayu)\n"
-            f"• `/bypassverify <id>` — Manually grant group verification\n"
-            f"• `/unverify <id>` — Reset verification status to unverified\n"
-            f"• `/setcaptcha <id>` — Force human verification captcha on player\n"
-            f"• `/unlockcaptcha <id>` — Instantly lift captcha lock for player\n"
-            f"• `/unlockallcaptcha` — Lift captcha locks for all players\n"
-            f"• `/deleteuser <id>` — Delete unwanted/test user record\n\n"
-            f"📢 <b>Broadcast & Milestones:</b>\n"
-            f"• `/broadcast <msg>` — Send announcement to all players\n"
-            f"• `/setsparks <num>` — Set Akhand Jyoti community sparks\n"
-            f"• `/settarget <num>` — Change community target goal (e.g. 50k, 100k, 200k)\n\n"
-            f"🛡️ <b>Logs & Disaster Recovery Groups:</b>\n"
-            f"• `/setlogschat <chat_id>` — Set Bot Logs Telegram Group\n"
-            f"• `/setbackupchat <chat_id>` — Set Bot Recovery Telegram Group\n"
-            f"• `/getchats` — View configured Logs & Recovery Groups\n"
-            f"• `/testlog` — Send test ping to Logs & Recovery groups\n"
-            f"• `/backup` — Trigger immediate backup snapshot\n"
-            f"• `/restore` — Instructions to restore backup file\n\n"
-            f"👑 <b>Admin Management:</b>\n"
-            f"• `/addadmin <id>` — Add new administrator\n"
-            f"• `/deladmin <id>` — Remove administrator\n"
-            f"• `/admins` — View list of administrators\n\n"
-            f"🎉 <b>Live Drops & Festive Activities:</b>\n"
-            f"• `/dropdiya [claims]` — Drop a Sacred Flash Diya in group (+1 Wick & +5 Pts)\n"
-            f"• `/droptrivia` — Dispatch Festive Trivia in group (+1 Wick & +2 Pts for first 3 correct)\n"
-            f"• `/dropbox` — Drop a Sacred Golden Box with rolling rewards (Jackpot/Fortune/Silver)\n"
-            f"• `/rush` — Claim +5 Diya Wicks stamina boost (Admin unrestricted)\n"
-            f"• `/deepotsav` — Offer Diya flame on Maha Akhand altar (+1 Wick, +10 Pts, +25 Sparks)\n\n"
-            f"⏸️ <b>Event Controls & Score Auditing:</b>\n"
-            f"• `/recoverscores` — Reconcile & recover all player points from gameplay sessions\n"
-            f"• `/fixscores` — Rollback over-inflated scores and calibrate legitimate Final Rush points\n"
-            f"• `/recoverextra` — Restore any over-deducted points back to community and active players\n"
-            f"• `/adminstats` — Deep audit of all players, active users & total contributions (also `/userstats`)\n"
-            f"• `/stopevent` — Freeze game plays for final score audit\n"
-            f"• `/resumeevent` — Unfreeze game plays and resume festival\n"
-            f"• `/auditscores` — View complete final scores & tier breakdown\n"
-            f"• `/tierusers <level>` — List all players in a tier (e.g. /tierusers 5)\n"
-            f"• `/exportrewards` — Download complete CSV rewards spreadsheet\n"
-            f"• `/eventstatus` — Check whether games are active or paused\n\n"
-            f"⚙️ <b>Database & Multi-Level Resets:</b>\n"
-            f"• `/resetscores CONFIRM` — Reset points/wicks (KEEPS all users & referrals!)\n"
-            f"• `/refillallwicks` — Refill 10/10 wicks for all players instantly\n"
-            f"• `/resetshubh` — Reset daily Shubh Muhurat refill for all\n"
-            f"• `/resetevent CONFIRM` — Full event wipe (auto-backup first)\n"
-            f"• `/cleandummy` — Purge mock/test accounts before launch\n"
-            f"• `/syncreferrals` — Reconcile & sync ground-truth referral counts\n"
-            f"• `/resetreferrals CONFIRM` — Clear all referral bonds & reset referral points\n"
-            f"• `/query <SQL>` — Execute raw SQL query (Admin Only)\n"
-            f"• `/syncbot` — Synchronize public commands in BotFather"
-        )
+        admin_help, admin_kb = render_admin_help_page(1)
         if not is_private:
-            delivered = await send_telegram_message(user_id, admin_help)
+            delivered = await send_telegram_message(user_id, admin_help, admin_kb)
             if delivered:
                 await send_telegram_message(chat_id, "🔒 *Admin Command Center*: Dispatched privately to your DM, Sudo.")
             else:
                 bot_user = settings.BOT_USERNAME or "OrdinalLegacyEventBot"
                 await send_telegram_message(chat_id, f"🔒 *Admin Command Center*: Could not deliver to your private DM. Please open a chat with [@{bot_user}](https://t.me/{bot_user}) first, or run `/admin` in DM.")
         else:
-            await send_telegram_message(chat_id, admin_help)
+            await send_telegram_message(chat_id, admin_help, admin_kb)
         return
 
     elif text.startswith("/addadmin"):
@@ -4407,7 +4563,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
     PUBLIC_GROUP_ACTIONS = {
         "claim_diya", "flash_diya", "trivia_ans", "open_box",
         "accept_duel", "switch_fest", "cmd_fest_menu", "cmd_arcade",
-        "pvp_accept_bet", "pvp_cancel_bet", "bet_menu", "bet_rules", "hub", "noop",
+        "pvp_accept_bet", "pvp_cancel_bet", "bet_menu", "bet_rules", "hub", "noop", "adminhelp_page", "betstats_page",
         "play_dice_ai", "play_rps_ai", "rps_ai", "play_coin_ai", "coin_ai", "menu_pvp",
         "ludo_prompt", "ludo_create", "ludo_join", "ludo_ai", "ludo_start", "ludo_roll", "ludo_move", "ludo_refresh", "ludo_new", "ludo_exit",
         "c4_prompt", "c4_drop", "c4_new", "c4_refresh", "c4_join", "c4_ai", "c4_rematch",
@@ -4550,6 +4706,32 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         return
 
     if action == "noop":
+        return
+
+    if action == "adminhelp_page":
+        if not is_admin(user_id):
+            await answer_telegram_callback_query(callback_id, text="⛔ Admin privileges required.", show_alert=True)
+            return
+        pg = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
+        txt, kb = render_admin_help_page(pg)
+        msg_id = callback_query.get("message", {}).get("message_id", 0)
+        if msg_id:
+            await edit_telegram_message(chat_id, msg_id, txt, kb)
+        else:
+            await send_telegram_message(chat_id, txt, kb)
+        return
+
+    if action == "betstats_page":
+        if not is_admin(user_id):
+            await answer_telegram_callback_query(callback_id, text="⛔ Admin privileges required.", show_alert=True)
+            return
+        tab = parts[1] if len(parts) > 1 else "overview"
+        txt, kb = render_betstats_page(tab)
+        msg_id = callback_query.get("message", {}).get("message_id", 0)
+        if msg_id:
+            await edit_telegram_message(chat_id, msg_id, txt, kb)
+        else:
+            await send_telegram_message(chat_id, txt, kb)
         return
 
     if action == "bet_rules":
