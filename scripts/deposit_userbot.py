@@ -38,27 +38,27 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> 
 
         clean_name = sender_name.strip()
         row = conn.execute(
-            "SELECT user_id, username, first_name FROM users WHERE LOWER(first_name) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1",
+            "SELECT telegram_id, username, first_name FROM users WHERE LOWER(first_name) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1",
             (clean_name, clean_name.lstrip("@")),
         ).fetchone()
         if not row:
             log.warning("No matching user in DB for sender %r (tx=%s)", clean_name, tx_id)
             return False
 
-        uid = row["user_id"]
+        uid = row["telegram_id"]
         col = "pearls_balance" if res_type == "pearls" else "tickets_balance"
         tot_col = "total_pearls_deposited" if res_type == "pearls" else "total_tickets_deposited"
 
         conn.execute(
-            f"INSERT OR IGNORE INTO resource_wallets (user_id, pearls_balance, tickets_balance) VALUES (?, 0, 0)",
+            "INSERT OR IGNORE INTO resource_wallets (telegram_id, pearls_balance, tickets_balance) VALUES (?, 0, 0)",
             (uid,),
         )
         conn.execute(
-            f"UPDATE resource_wallets SET {col} = {col} + ?, {tot_col} = {tot_col} + ? WHERE user_id = ?",
+            f"UPDATE resource_wallets SET {col} = {col} + ?, {tot_col} = {tot_col} + ? WHERE telegram_id = ?",
             (amount, amount, uid),
         )
         conn.execute(
-            "INSERT INTO wallet_ledger (user_id, resource_type, amount, tx_type, ref_id, note) VALUES (?, ?, ?, 'deposit', ?, ?)",
+            "INSERT INTO wallet_ledger (telegram_id, resource_type, amount, tx_type, ref_id, note) VALUES (?, ?, ?, 'deposit', ?, ?)",
             (uid, res_type, amount, tx_id, f"Auto-credit from @OrdinalLegacybot ({clean_name})"),
         )
         conn.commit()
