@@ -1505,8 +1505,17 @@ async def handle_bot_message(message: Dict[str, Any]):
                     "rps": "⚽", "sprint2048": "🎳"
                 }
                 live_val = await send_telegram_dice(chat_id, tg_emoji_map.get(g_id, "🎲"))
-                if live_val is not None and g_id == "dice":
-                    payload["forced_roll"] = live_val
+                if live_val is not None:
+                    if g_id == "dice":
+                        payload["forced_roll"] = live_val
+                    elif g_id in ("crash", "connect4"):
+                        payload["forced_emoji_win"] = live_val >= 4
+                    elif g_id == "rps":
+                        payload["forced_emoji_win"] = live_val >= 3
+                    elif g_id in ("mines", "hilo", "sprint2048", "ludo"):
+                        payload["forced_emoji_win"] = live_val >= 4
+                    elif g_id in ("coinflip", "wheel"):
+                        payload["forced_emoji_win"] = (live_val % 2 == 0)
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
@@ -4339,8 +4348,17 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     "rps": "⚽", "sprint2048": "🎳"
                 }
                 live_val = await send_telegram_dice(chat_id, tg_emoji_map.get(g_id, "🎲"))
-                if live_val is not None and g_id == "dice":
-                    payload["forced_roll"] = live_val
+                if live_val is not None:
+                    if g_id == "dice":
+                        payload["forced_roll"] = live_val
+                    elif g_id in ("crash", "connect4"):
+                        payload["forced_emoji_win"] = live_val >= 4
+                    elif g_id == "rps":
+                        payload["forced_emoji_win"] = live_val >= 3
+                    elif g_id in ("mines", "hilo", "sprint2048", "ludo"):
+                        payload["forced_emoji_win"] = live_val >= 4
+                    elif g_id in ("coinflip", "wheel"):
+                        payload["forced_emoji_win"] = (live_val % 2 == 0)
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")

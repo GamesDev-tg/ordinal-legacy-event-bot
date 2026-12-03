@@ -651,6 +651,11 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 mult = 1.90 if win else 0.0
                 outcome_detail = {"player_move": p_move, "bot_move": bot_move, "won": win}
 
+            if game_type != "dice" and payload.get("forced_emoji_win") is not None:
+                win = bool(payload["forced_emoji_win"])
+                mult = (float(outcome_detail.get("target", 1.90)) if game_type == "crash" else 1.90) if win else 0.0
+                outcome_detail["won"] = win
+
             payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, game_type)
             conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(outcome_detail), match_id))
 
