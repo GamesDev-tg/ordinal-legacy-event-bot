@@ -404,3 +404,40 @@ def generate_game_result_banner(
     _draw_text(draw, (48, 348), "Ordinal Legacy Bet Arena  |  Provably Fair Server CSPRNG", "#64748B", f_small)
 
     return _finalize_png(img, W, H)
+
+
+def generate_game_animation_gif(game_type: str) -> bytes:
+    """Generates a lightweight 6-frame animated GIF for Coinflip, Wheel, or Crash."""
+    W, H = 360, 180
+    frames = []
+    f_title = _get_font(22)
+    g = game_type.lower()
+    for i in range(6):
+        img = Image.new("RGB", (W, H), "#070B14")
+        draw = ImageDraw.Draw(img)
+        _draw_rounded_rect(draw, [8, 8, W - 8, H - 8], radius=16, fill="#0D1426", outline="#38BDF8", width=2)
+        if g == "coinflip":
+            w_scale = [36, 22, 8, 22, 36, 28][i]
+            cx, cy = W // 2, 80
+            draw.ellipse([cx - w_scale, cy - 36, cx + w_scale, cy + 36], fill="#B45309", outline="#F59E0B", width=3)
+            draw.text((cx, H - 30), "FLIPPING COIN...", fill="#FDE68A", font=f_title, anchor="mm")
+        elif g == "wheel":
+            cx, cy = W // 2, 78
+            colors = ["#EF4444", "#10B981", "#F59E0B", "#3B82F6"]
+            for s in range(4):
+                col = colors[(s + i) % 4]
+                draw.pieslice([cx - 42, cy - 42, cx + 42, cy + 42], start=s * 90, end=(s + 1) * 90, fill=col, outline="#070B14")
+            draw.polygon([(cx - 8, cy - 48), (cx + 8, cy - 48), (cx, cy - 36)], fill="#FFFFFF")
+            draw.text((cx, H - 24), "SPINNING WHEEL...", fill="#F8FAFC", font=f_title, anchor="mm")
+        else:
+            pts = [(40 + k * 45, 130 - k * (12 + i * 2)) for k in range(i + 2)]
+            if len(pts) >= 2:
+                draw.line(pts, fill="#10B981", width=4)
+            lx, ly = pts[-1]
+            draw.ellipse([lx - 6, ly - 6, lx + 6, ly + 6], fill="#F59E0B")
+            draw.text((W // 2, H - 24), "LAUNCHING...", fill="#34D399", font=f_title, anchor="mm")
+        frames.append(img.convert("P", palette=Image.ADAPTIVE))
+
+    buf = io.BytesIO()
+    frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], duration=110, loop=0)
+    return buf.getvalue()

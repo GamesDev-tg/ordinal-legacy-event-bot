@@ -232,6 +232,18 @@ async def send_telegram_photo(chat_id: int, photo_bytes: bytes, caption: str, re
     await send_telegram_message(chat_id, caption, reply_markup)
     return True
 
+async def send_telegram_animation(chat_id: int, gif_bytes: bytes):
+    if not settings.BOT_TOKEN or settings.BOT_TOKEN == "your_bot_token_here":
+        return
+    url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/sendAnimation"
+    files = {"animation": ("spin.gif", gif_bytes, "image/gif")}
+    async with httpx.AsyncClient() as client:
+        try:
+            await client.post(url, data={"chat_id": str(chat_id)}, files=files, timeout=10.0)
+        except Exception:
+            pass
+
+
 async def send_telegram_dice(chat_id: int, emoji: str = "🎲") -> Optional[int]:
     if is_mock_token():
         return None
@@ -1515,6 +1527,12 @@ async def handle_bot_message(message: Dict[str, Any]):
                     live_val = await send_telegram_dice(chat_id, "🎲")
                     if live_val is not None:
                         payload["forced_roll"] = live_val
+                elif g_id in ("coinflip", "wheel", "crash"):
+                    try:
+                        from app.banner_engine import generate_game_animation_gif
+                        await send_telegram_animation(chat_id, generate_game_animation_gif(g_id))
+                    except Exception:
+                        pass
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
@@ -4381,6 +4399,12 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     live_val = await send_telegram_dice(chat_id, "🎲")
                     if live_val is not None:
                         payload["forced_roll"] = live_val
+                elif g_id in ("coinflip", "wheel", "crash"):
+                    try:
+                        from app.banner_engine import generate_game_animation_gif
+                        await send_telegram_animation(chat_id, generate_game_animation_gif(g_id))
+                    except Exception:
+                        pass
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
                 send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
