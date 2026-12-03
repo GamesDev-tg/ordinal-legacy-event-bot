@@ -1508,6 +1508,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                     payload["forced_roll"] = live_val
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+                send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
                 won = res["payout"] > res["stake"]
                 choice_arg = extra or ("high" if g_id == "dice" else ("heads" if g_id == "coinflip" else ("rock" if g_id == "rps" else "1.5")))
                 r_short = "p" if res_t == "pearls" else "t"
@@ -4312,6 +4313,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     payload["forced_roll"] = live_val
                 res = play_instant_bot_bet(user_id, g_id, res_t, amt, payload)
                 icon = settings.SUPPORTED_RESOURCES[res_t]["icon"]
+                send_bot_log_sync(f"🤖 <b>[BOT BET]</b> Player <code>{user_id}</code> bet <b>{res['stake']} {icon}</b> on <b>{g_id}</b> ➔ Payout: <b>{res['payout']} {icon}</b> ({res['multiplier']}x)")
                 won = res["payout"] > res["stake"]
                 double_amt = round(amt * 2, 2)
                 rep_kb = {
