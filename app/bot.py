@@ -1763,6 +1763,33 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(chat_id, f"✅ Withdrawals set to: <b>{'⏸️ PAUSED' if paused else '🟢 OPEN'}</b>.")
         return
 
+    elif text.startswith("/setreserve"):
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        parts = text.split()
+        if len(parts) < 3:
+            await send_telegram_message(chat_id, "Usage: <code>/setreserve p 10000</code> or <code>/setreserve t 5000</code>")
+            return
+        r_arg = "pearls" if parts[1].lower().startswith("p") else ("tickets" if parts[1].lower().startswith("t") else "")
+        if not r_arg:
+            await send_telegram_message(chat_id, "❌ Resource must be <b>p</b> (pearls) or <b>t</b> (tickets).")
+            return
+        try:
+            amt = float(parts[2])
+            if amt < 0:
+                raise ValueError()
+        except ValueError:
+            await send_telegram_message(chat_id, "❌ Invalid amount.")
+            return
+        col = "pearls_reserve" if r_arg == "pearls" else "tickets_reserve"
+        conn = get_db_connection()
+        conn.execute(f"UPDATE house_treasury SET {col} = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1", (amt,))
+        conn.commit()
+        conn.close()
+        await send_telegram_message(chat_id, f"✅ House <b>{col}</b> set to <b>{amt:g}</b>. Max bet limit updated.")
+        return
+
     elif text == "/play":
         from app.database import is_event_paused
         if is_event_paused() and not is_admin(user_id):
