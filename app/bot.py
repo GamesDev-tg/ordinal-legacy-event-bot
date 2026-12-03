@@ -1785,6 +1785,30 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(chat_id, f"✅ House <b>{col}</b> set to <b>{amt:g}</b>. Max bet limit updated.")
         return
 
+    elif text == "/betstats":
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        conn = get_db_connection()
+        bets_row = conn.execute("SELECT COUNT(*) as cnt, COALESCE(SUM(stake),0) as vol FROM bet_matches WHERE status='finished'").fetchone()
+        dep_p = conn.execute("SELECT COALESCE(SUM(total_pearls_deposited),0) as s FROM resource_wallets").fetchone()["s"]
+        dep_t = conn.execute("SELECT COALESCE(SUM(total_tickets_deposited),0) as s FROM resource_wallets").fetchone()["s"]
+        p_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='pearls' THEN stake - payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
+        t_net = conn.execute("SELECT COALESCE(SUM(CASE WHEN resource_type='tickets' THEN stake - payout ELSE 0 END),0) as n FROM bet_matches WHERE status='finished'").fetchone()["n"]
+        top = conn.execute("SELECT p1_id, COUNT(*) as c, SUM(stake) as s FROM bet_matches WHERE status='finished' GROUP BY p1_id ORDER BY s DESC LIMIT 5").fetchall()
+        conn.close()
+        top_txt = "\n".join([f"• <code>{r['p1_id']}</code>: {r['c']} bets ({r['s']:g})" for r in top]) or "No bets yet."
+        await send_telegram_message(
+            chat_id,
+            f"📊 <b>ARENA ANALYTICS (/betstats)</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• 🎲 <b>Total Bets</b>: <b>{bets_row['cnt']}</b> (Vol: <b>{bets_row['vol']:g}</b>)\n"
+            f"• 📥 <b>Total Deposits</b>: <b>{dep_p:g} 🔮</b> | <b>{dep_t:g} 🎟</b>\n"
+            f"• 🏦 <b>House Net Profit</b>: <b>{p_net:g} 🔮</b> | <b>{t_net:g} 🎟</b>\n\n"
+            f"🏆 <b>Top Bettors</b>:\n{top_txt}"
+        )
+        return
+
     elif text == "/play":
         from app.database import is_event_paused
         if is_event_paused() and not is_admin(user_id):

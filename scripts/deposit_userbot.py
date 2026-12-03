@@ -70,11 +70,25 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> 
         try:
             import sys
             sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            from dotenv import load_dotenv
+            load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"), override=True)
             from app.bot import send_bot_log_sync
+            import httpx
             icon = "🔮" if res_type == "pearls" else "🎟"
             send_bot_log_sync(f"🏦 <b>[AUTO DEPOSIT]</b> <b>{amount:g} {icon}</b> credited to <code>{uid}</code> ({clean_name}) | Bal: <b>{new_bal:g} {icon}</b>")
+            bot_token = os.environ.get("BOT_TOKEN", "").strip()
+            if bot_token:
+                httpx.post(
+                    f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                    json={
+                        "chat_id": uid,
+                        "text": f"✅ <b>Deposit Credited!</b>\n• Amount: <b>+{amount:g} {icon}</b>\n• 💰 New Vault Balance: <b>{new_bal:g} {icon}</b>",
+                        "parse_mode": "HTML",
+                    },
+                    timeout=5.0,
+                )
         except Exception as e:
-            log.warning("Log channel notify failed: %s", e)
+            log.warning("Log/DM notify failed: %s", e)
         return True
     finally:
         conn.close()
