@@ -2175,7 +2175,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_photo(chat_id, png, "\n".join(lines), kb)
         return
 
-    elif text in ("/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/free"):
+    elif text in ("/earn", "/ads", "/free"):
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
         e_btn = (
             {"text": "🎬 Watch Ad & Earn Free Pearls", "web_app": {"url": webapp_url}}
