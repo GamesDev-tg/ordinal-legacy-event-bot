@@ -2007,13 +2007,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             choice_payload = {}
             if g_id in ("coinflip", "flip"): g_id = "coinflip"; choice_payload = {"choice": extra or "heads"}
             elif g_id == "dice": choice_payload = {"choice": extra or "high"}
-            elif g_id == "wheel":
-            rows.append([
-                {"text": "🔴 Red 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:red"},
-                {"text": "🟢 Green 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:green"},
-                {"text": "🟡 Gold 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:gold"}
-            ])
-        elif g_id == "rps": choice_payload = {"move": extra or "rock"}
+            elif g_id == "rps": choice_payload = {"move": extra or "rock"}
             elif g_id == "crash": choice_payload = {"target": float(extra) if extra.replace('.','',1).isdigit() else 1.5}
             try:
                 from app.betting_engine import create_pvp_wager
@@ -2066,13 +2060,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 s_alias = {"u": "up", "up": "up", "high": "up", "d": "down", "down": "down", "low": "down", "7": "7", "seven": "7"}
                 payload = {"choice": s_alias.get(extra, "up")}
                 choice_arg = payload["choice"]
-            elif g_id == "wheel":
-            rows.append([
-                {"text": "🔴 Red 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:red"},
-                {"text": "🟢 Green 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:green"},
-                {"text": "🟡 Gold 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:gold"}
-            ])
-        elif g_id == "rps":
+            elif g_id == "rps":
                 r_alias = {"r": "rock", "rock": "rock", "p": "paper", "paper": "paper", "s": "scissors", "scis": "scissors", "scissors": "scissors"}
                 payload = {"move": r_alias.get(extra, "rock")}
                 choice_arg = payload["move"]
@@ -5112,13 +5100,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             if g_id == "coinflip": payload = {"choice": extra}
             elif g_id == "dice": payload = {"choice": extra}
             elif g_id == "7up": payload = {"choice": extra}
-            elif g_id == "wheel":
-            rows.append([
-                {"text": "🔴 Red 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:red"},
-                {"text": "🟢 Green 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:green"},
-                {"text": "🟡 Gold 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:gold"}
-            ])
-        elif g_id == "rps": payload = {"move": extra}
+            elif g_id == "rps": payload = {"move": extra}
             elif g_id == "crash": payload = {"target": float(extra) if extra.replace(".", "", 1).isdigit() else 1.5}
             try:
                 from app.betting_engine import play_instant_bot_bet
@@ -5583,12 +5565,6 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             rows.append([
                 {"text": "🪙 Heads 100🔮", "callback_data": f"bet_repeat:{user_id}:coinflip:p:100:heads"},
                 {"text": "🪙 Tails 100🔮", "callback_data": f"bet_repeat:{user_id}:coinflip:p:100:tails"}
-            ])
-        elif g_id == "wheel":
-            rows.append([
-                {"text": "🔴 Red 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:red"},
-                {"text": "🟢 Green 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:green"},
-                {"text": "🟡 Gold 100🔮", "callback_data": f"bet_repeat:{user_id}:wheel:p:100:gold"}
             ])
         elif g_id == "rps":
             rows.append([
