@@ -42,6 +42,11 @@ def verify_telegram_widget_data(data: Dict[str, Any]) -> Dict[str, Any]:
 def verify_telegram_init_data(init_data: str) -> Dict[str, Any]:
     if not init_data:
         raise HTTPException(status_code=400, detail="Empty init_data provided")
+    init_data = str(init_data).strip()
+    for _pref in ("tma ", "TMA ", "Bearer ", "bearer "):
+        if init_data.startswith(_pref):
+            init_data = init_data[len(_pref):].strip()
+            break
     
     # Handle JSON widget payload passed as init_data
     s_clean = str(init_data).strip()

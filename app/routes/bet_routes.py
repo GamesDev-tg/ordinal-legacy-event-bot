@@ -89,7 +89,18 @@ def api_bet_config():
         "pvp_multiplier": settings.PVP_WIN_MULTIPLIER,
         "bot_multiplier": settings.BOT_WIN_MULTIPLIER,
         "resources": settings.SUPPORTED_RESOURCES,
-        "games": list(BETTING_GAMES.values())
+        "games": list(BETTING_GAMES.values()),
+        "ads": {
+            "adsgram_block_id": settings.ADSGRAM_BLOCK_ID,
+            "adsgram_task_block_id": settings.ADSGRAM_TASK_BLOCK_ID,
+            "adsgram_debug": settings.ADSGRAM_DEBUG,
+            "monetag_zone_id": settings.MONETAG_ZONE_ID,
+            "monetag_sdk_url": settings.MONETAG_SDK_URL,
+            "reward_pearls": settings.AD_REWARD_PEARLS,
+            "reward_tickets": settings.AD_REWARD_TICKETS,
+            "daily_limit": settings.AD_DAILY_LIMIT,
+            "ads_required": settings.ADS_REQUIRED_PER_CLAIM,
+        },
     }
 
 @router.get("/wallet")

@@ -228,7 +228,7 @@
 
             headers() {
                 const h = { "Content-Type": "application/json" };
-                if (this.tg && this.tg.initData) h["Authorization"] = "tma " + this.tg.initData;
+                if (this.tg && this.tg.initData) h["Authorization"] = this.tg.initData;
                 if (this.tgId) h["X-Telegram-Id"] = String(this.tgId);
                 return h;
             },
@@ -340,8 +340,14 @@
                     document.getElementById("btn-ad-tickets").disabled = true;
                     return;
                 }
+                try {
+                    const cr = await fetch("/api/bet/config");
+                    const cd = await cr.json();
+                    if (cd && cd.ads) Object.assign(this.adCfg, cd.ads);
+                } catch (e) {}
                 await Promise.all([this.loadWallet(), this.loadAdStatus()]);
                 this.initAdNetworks();
+                this.renderAdUI();
             },
 
             async loadWallet() {
@@ -476,9 +482,10 @@
                     this.adCfg = d.ad_status;
                 } catch (e) {
                     if (e && e.message === "NO_AD_NETWORK") {
-                        this.toast("⏳ Set ADSGRAM_BLOCK_ID or MONETAG_ZONE_ID + MONETAG_SDK_URL in server env vars to display live ads.");
+                        this.toast("⏳ Set ADSGRAM_BLOCK_ID or MONETAG_ZONE_ID + MONETAG_SDK_URL in Vercel/Render env vars and redeploy.");
                     } else {
-                        this.toast("⚠️ Ad closed early or unavailable right now. Watch the full ad to count!");
+                        const reason = (e && (e.description || e.message)) ? (e.description || e.message) : "Ad unavailable or closed early";
+                        this.toast("⚠️ Ad error: " + reason);
                     }
                 } finally {
                     this.busy = false;
