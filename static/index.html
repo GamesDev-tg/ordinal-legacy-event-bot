@@ -448,29 +448,22 @@
                     }
                 }
 
-                // Alternate Monetag & Giga.Pub across the 3-ad pack (Ad 2/3 tries Giga.Pub first)
+                // Play BOTH Monetag and Giga.Pub on every step (1, 2, and 3) when available
                 const mFn = c.monetag_zone_id ? window["show_" + c.monetag_zone_id] : null;
-                const preferGiga = (this.adStatus && (this.adStatus.current_step % 2 === 1)) && (typeof window.showGiga === "function");
-                if (preferGiga) {
-                    try {
-                        await window.showGiga();
-                        return "gigapub";
-                    } catch (err) {
-                        if (typeof mFn !== "function") throw err;
-                    }
-                }
+                let played = false;
                 if (typeof mFn === "function") {
                     try {
                         await mFn({ type: "end", ymid: `${this.tgId}_${Date.now()}`, requestVar: "free_bet_pack" });
-                        return "monetag";
-                    } catch (err) {
-                        if (typeof window.showGiga !== "function") throw err;
-                    }
+                        played = true;
+                    } catch (err) {}
                 }
                 if (typeof window.showGiga === "function") {
-                    await window.showGiga();
-                    return "gigapub";
+                    try {
+                        await window.showGiga();
+                        played = true;
+                    } catch (err) {}
                 }
+                if (played) return "monetag+gigapub";
 
                 throw new Error("NO_AD_NETWORK");
             },
