@@ -1626,7 +1626,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1672,7 +1672,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
