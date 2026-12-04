@@ -315,7 +315,15 @@ def init_postgres_db():
             note TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
-        CREATE INDEX IF NOT EXISTS idx_wallet_ledger_tg ON wallet_ledger (telegram_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_wallet_ledger_tg ON wallet_ledger (telegram_id, created_at);
+        CREATE TABLE IF NOT EXISTS event_votes (
+            id SERIAL PRIMARY KEY,
+            voter_id BIGINT UNIQUE NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            candidate_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CHECK (voter_id != candidate_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_event_votes_cand ON event_votes (candidate_id);
 
         ALTER TABLE users ADD COLUMN IF NOT EXISTS shubh_refill_date TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS joined_groups INTEGER DEFAULT 0;
@@ -512,6 +520,15 @@ def init_sqlite_db():
             note TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS event_votes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            voter_id INTEGER UNIQUE NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            candidate_id INTEGER NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CHECK (voter_id != candidate_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_event_votes_cand ON event_votes (candidate_id);
+
         CREATE INDEX IF NOT EXISTS idx_wallet_ledger_tg ON wallet_ledger (telegram_id, created_at DESC);
         ''')
         

@@ -89,8 +89,8 @@ class Settings:
     AD_COOLDOWN_SECONDS: int = int(os.getenv("AD_COOLDOWN_SECONDS", "3600"))
     ADS_REQUIRED_PER_CLAIM: int = int(os.getenv("ADS_REQUIRED_PER_CLAIM", "3"))
     AD_MIN_STEP_SECONDS: int = int(os.getenv("AD_MIN_STEP_SECONDS", "25"))
-    AD_REFERRAL_COMMISSION_RATE: float = float(os.getenv("AD_REFERRAL_COMMISSION_RATE", "0.10"))
-    AD_REFERRAL_FIRST_BONUS: float = float(os.getenv("AD_REFERRAL_FIRST_BONUS", "50"))
+    AD_REFERRAL_COMMISSION_RATE: float = float(os.getenv("AD_REFERRAL_COMMISSION_RATE", "0.0"))
+    AD_REFERRAL_FIRST_BONUS: float = float(os.getenv("AD_REFERRAL_FIRST_BONUS", "0"))
 
     TIER_THRESHOLDS = {
         0: 0,

@@ -1846,7 +1846,7 @@ def get_user_ad_status(telegram_id: int) -> Dict[str, Any]:
         ).fetchall()
         ref_count_row = conn.execute("SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ?", (telegram_id,)).fetchone()
         ref_earn_row = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS s FROM wallet_ledger WHERE telegram_id = ? AND tx_type IN ('ref_ad_comm', 'ref_first_earn')",
+            "SELECT COALESCE(SUM(amount), 0) AS s FROM wallet_ledger WHERE telegram_id = ? AND (tx_type IN ('ref_ad_comm', 'ref_first_earn') OR tx_type LIKE 'invite_milestone_%')",
             (telegram_id,),
         ).fetchone()
     finally:
@@ -1904,6 +1904,7 @@ def record_ad_step(telegram_id: int, resource_type: str = "pearls", provider: st
         raise HTTPException(status_code=429, detail=f"Watch the full 30s ad ({status['step_cooldown_left']}s remaining).")
 
     ads_required = status["ads_required"]
+    referrer_id = None
     next_step = status["current_step"] + 1
     ref_id = "AD-" + str(uuid.uuid4())[:8].upper()
 
@@ -1971,6 +1972,12 @@ def record_ad_step(telegram_id: int, resource_type: str = "pearls", provider: st
     finally:
         conn.close()
 
+    if completed and referrer_id and int(referrer_id) != int(telegram_id):
+        try:
+            check_and_award_invite_milestones(int(referrer_id))
+        except Exception:
+            pass
+
     updated = get_user_ad_status(telegram_id)
     return {
         "success": True,
@@ -1987,3 +1994,160 @@ def record_ad_step(telegram_id: int, resource_type: str = "pearls", provider: st
 
 def claim_ad_reward(telegram_id: int, resource_type: str = "pearls", provider: str = "adsgram") -> Dict[str, Any]:
     return record_ad_step(telegram_id, resource_type, provider)
+
+
+# ---------------------------------------------------------------------------
+# Ordinal Grand Showdown: Verified Votes & Invitation Milestone Rewards
+# ---------------------------------------------------------------------------
+INVITE_MILESTONES = []  # Pure Rank 1 / Rank 2 / Rank 3 competition
+VOTE_MIN_QUALIFY = 25
+
+
+def cast_event_vote(voter_id: int, candidate_id: int) -> Dict[str, Any]:
+    """Casts a single verified vote for a candidate. Blocks self-votes and duplicate votes."""
+    if int(voter_id) == int(candidate_id):
+        raise HTTPException(status_code=400, detail="You cannot vote for yourself! Share your vote link with friends.")
+    conn = get_db_connection()
+    try:
+        with conn:
+            cand = conn.execute("SELECT telegram_id, first_name, username FROM users WHERE telegram_id = ?", (candidate_id,)).fetchone()
+            if not cand:
+                raise HTTPException(status_code=404, detail="Candidate not found. They must /start the bot first.")
+            existing = conn.execute("SELECT candidate_id FROM event_votes WHERE voter_id = ?", (voter_id,)).fetchone()
+            if existing:
+                raise HTTPException(status_code=409, detail="You have already used your 1 verified vote in this Showdown!")
+            conn.execute("INSERT INTO event_votes (voter_id, candidate_id) VALUES (?, ?)", (voter_id, candidate_id))
+            total_votes = conn.execute("SELECT COUNT(*) AS c FROM event_votes WHERE candidate_id = ?", (candidate_id,)).fetchone()["c"]
+    finally:
+        conn.close()
+    cand_name = cand["first_name"] or cand["username"] or f"Player_{candidate_id}"
+    return {
+        "success": True,
+        "candidate_id": int(candidate_id),
+        "candidate_name": cand_name,
+        "total_votes": int(total_votes),
+    }
+
+
+def check_and_award_invite_milestones(referrer_id: int) -> List[Dict[str, Any]]:
+    """Checks verified invites (friends who completed 1+ /earn pack) and awards milestone bonuses once."""
+    awarded = []
+    conn = get_db_connection()
+    try:
+        with conn:
+            v_row = conn.execute(
+                """SELECT COUNT(DISTINCT r.referred_id) AS c
+                   FROM referrals r
+                   INNER JOIN wallet_ledger wl ON wl.telegram_id = r.referred_id AND wl.tx_type = 'ad_reward'
+                   WHERE r.referrer_id = ?""",
+                (referrer_id,),
+            ).fetchone()
+            verified_invites = int(v_row["c"] or 0) if v_row else 0
+            for req_cnt, p_bonus, t_bonus, tier_name in INVITE_MILESTONES:
+                if verified_invites >= req_cnt:
+                    tx_key = f"invite_milestone_{req_cnt}"
+                    already = conn.execute(
+                        "SELECT id FROM wallet_ledger WHERE telegram_id = ? AND tx_type = ? LIMIT 1",
+                        (referrer_id, tx_key),
+                    ).fetchone()
+                    if not already:
+                        w = ensure_wallet(conn, referrer_id)
+                        new_p = _fmt_amt(float(w.get("pearls_balance", 0.0) or 0.0) + p_bonus)
+                        new_t = _fmt_amt(float(w.get("tickets_balance", 0.0) or 0.0) + t_bonus)
+                        conn.execute(
+                            "UPDATE resource_wallets SET pearls_balance = ?, tickets_balance = ? WHERE telegram_id = ?",
+                            (new_p, new_t, referrer_id),
+                        )
+                        ref_id = f"INV-M{req_cnt}-{str(uuid.uuid4())[:6].upper()}"
+                        conn.execute(
+                            """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                               VALUES (?, 'pearls', ?, ?, ?, ?, ?)""",
+                            (referrer_id, tx_key, p_bonus, new_p, ref_id, f"Invite Milestone ({req_cnt} Verified)"),
+                        )
+                        conn.execute(
+                            """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                               VALUES (?, 'tickets', ?, ?, ?, ?, ?)""",
+                            (referrer_id, tx_key, t_bonus, new_t, ref_id, f"Invite Milestone ({req_cnt} Verified)"),
+                        )
+                        awarded.append({"milestone": req_cnt, "pearls": p_bonus, "tickets": t_bonus, "tier": tier_name})
+    finally:
+        conn.close()
+    return awarded
+
+
+def get_showdown_user_summary(telegram_id: int) -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        v_cnt = conn.execute("SELECT COUNT(*) AS c FROM event_votes WHERE candidate_id = ?", (telegram_id,)).fetchone()["c"]
+        voted_row = conn.execute("SELECT candidate_id FROM event_votes WHERE voter_id = ?", (telegram_id,)).fetchone()
+        tot_inv = conn.execute("SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ?", (telegram_id,)).fetchone()["c"]
+        ver_inv = conn.execute(
+            """SELECT COUNT(DISTINCT r.referred_id) AS c
+               FROM referrals r
+               INNER JOIN wallet_ledger wl ON wl.telegram_id = r.referred_id AND wl.tx_type = 'ad_reward'
+               WHERE r.referrer_id = ?""",
+            (telegram_id,),
+        ).fetchone()["c"]
+    finally:
+        conn.close()
+    ver_n = int(ver_inv or 0)
+    next_m = next((m for m in INVITE_MILESTONES if ver_n < m[0]), None)
+    return {
+        "votes": int(v_cnt or 0),
+        "vote_qualify_min": VOTE_MIN_QUALIFY,
+        "qualified": int(v_cnt or 0) >= VOTE_MIN_QUALIFY,
+        "has_voted": bool(voted_row),
+        "total_invites": int(tot_inv or 0),
+        "verified_invites": ver_n,
+        "next_milestone": {"target": next_m[0], "pearls": next_m[1], "tickets": next_m[2], "tier": next_m[3]} if next_m else None,
+    }
+
+
+def get_showdown_leaderboards(limit: int = 10) -> Dict[str, Any]:
+    conn = get_db_connection()
+    try:
+        top_votes = conn.execute(
+            """SELECT ev.candidate_id AS telegram_id, u.first_name, u.username, COUNT(*) AS votes
+               FROM event_votes ev
+               LEFT JOIN users u ON u.telegram_id = ev.candidate_id
+               GROUP BY ev.candidate_id, u.first_name, u.username
+               ORDER BY votes DESC
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+        top_invites = conn.execute(
+            """SELECT r.referrer_id AS telegram_id, u.first_name, u.username, COUNT(DISTINCT r.referred_id) AS verified_invites
+               FROM referrals r
+               INNER JOIN wallet_ledger wl ON wl.telegram_id = r.referred_id AND wl.tx_type = 'ad_reward'
+               LEFT JOIN users u ON u.telegram_id = r.referrer_id
+               GROUP BY r.referrer_id, u.first_name, u.username
+               ORDER BY verified_invites DESC
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {
+        "top_votes": [dict(r) for r in top_votes],
+        "top_invites": [dict(r) for r in top_invites],
+    }
+
+
+def remove_voter_vote(voter_id: int) -> bool:
+    """Deletes a voter's vote (called if they leave @Ordinal_Legacy or block the bot)."""
+    conn = get_db_connection()
+    try:
+        with conn:
+            cur = conn.execute("DELETE FROM event_votes WHERE voter_id = ?", (int(voter_id),))
+            return (cur.rowcount or 0) > 0
+    finally:
+        conn.close()
+
+
+def get_all_event_votes() -> List[Dict[str, Any]]:
+    conn = get_db_connection()
+    try:
+        rows = conn.execute("SELECT voter_id, candidate_id FROM event_votes").fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]

@@ -312,6 +312,47 @@ async def clear_telegram_reply_markup(chat_id: int, message_id: Optional[int]) -
         pass
 
 
+
+VOTE_GROUP_HANDLE = "@Ordinal_Legacy"
+
+
+async def is_user_in_vote_group(user_id: int) -> bool:
+    """Returns True if user is currently a member/admin/creator of @Ordinal_Legacy."""
+    if is_mock_token() or is_admin(user_id):
+        return True
+    try:
+        url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/getChatMember"
+        client = get_async_http_client()
+        resp = await client.get(url, params={"chat_id": VOTE_GROUP_HANDLE, "user_id": int(user_id)})
+        if resp.status_code == 200:
+            rj = resp.json()
+            if rj.get("ok"):
+                st = rj.get("result", {}).get("status", "")
+                return st in ("creator", "administrator", "member", "restricted")
+        return False
+    except Exception:
+        return False
+
+
+async def has_user_blocked_bot(user_id: int) -> bool:
+    """Checks via sendChatAction whether a voter has blocked @OrdinalLegacyEventBot."""
+    if is_mock_token():
+        return False
+    try:
+        url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/sendChatAction"
+        client = get_async_http_client()
+        resp = await client.post(url, json={"chat_id": int(user_id), "action": "typing"})
+        if resp.status_code == 403:
+            return True
+        if resp.status_code == 200 and not resp.json().get("ok"):
+            desc = str(resp.json().get("description", "")).lower()
+            if "blocked" in desc or "deactivated" in desc or "chat not found" in desc:
+                return True
+        return False
+    except Exception:
+        return False
+
+
 async def _clear_old_game_buttons(chat_id: int, user_id: int, clicked_msg_id: Optional[int] = None) -> None:
     """Clears buttons from both the user's previous tracked game message and any clicked old button message."""
     key = (int(chat_id), int(user_id))
@@ -1585,7 +1626,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1631,7 +1672,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -1857,6 +1898,42 @@ async def handle_bot_message(message: Dict[str, Any]):
         )
         return
     
+    if text.startswith("/start vote_"):
+        cand_raw = text.split("vote_", 1)[1].strip().split()[0]
+        if cand_raw.isdigit():
+            in_grp = await is_user_in_vote_group(user_id)
+            if not in_grp:
+                retry_url = f"https://t.me/{settings.BOT_USERNAME}?start=vote_{cand_raw}"
+                await send_telegram_message(
+                    chat_id,
+                    f"⛔ <b>JOIN {VOTE_GROUP_HANDLE} FIRST TO VOTE!</b>\n\n"
+                    f"Only members present in <b>{VOTE_GROUP_HANDLE}</b> who have started <b>@{settings.BOT_USERNAME}</b> can cast a valid vote.\n"
+                    f"<i>Note: Leaving the group or blocking the bot automatically removes your vote.</i>",
+                    {"inline_keyboard": [[{"text": f"👥 Join {VOTE_GROUP_HANDLE}", "url": "https://t.me/Ordinal_Legacy"}], [{"text": "✅ Joined — Cast My Vote", "url": retry_url}]]},
+                )
+                return
+            try:
+                from app.betting_engine import cast_event_vote
+                v_res = cast_event_vote(user_id, int(cand_raw))
+                await send_telegram_message(
+                    chat_id,
+                    f"✅ <b>VOTE CONFIRMED!</b> 🗳️\n\n"
+                    f"You voted for <b>{html.escape(str(v_res['candidate_name']))}</b>!\n"
+                    f"🏆 Total Votes Now: <b>{v_res['total_votes']}</b>\n\n"
+                    f"Want to join the Showdown &amp; win Pearls/Tickets? Tap /showdown or /earn!",
+                    {"inline_keyboard": [[{"text": "🏆 Join Showdown", "callback_data": "showdown:home"}, {"text": "🎁 Free Pearls", "callback_data": "bet_menu:all"}]]},
+                )
+                try:
+                    await send_telegram_message(
+                        int(cand_raw),
+                        f"🗳️ <b>NEW VOTE!</b> <b>{html.escape(first_name)}</b> just voted for you in the Ordinal Grand Showdown! Total votes: <b>{v_res['total_votes']}</b>",
+                    )
+                except Exception:
+                    pass
+            except Exception as e:
+                await send_telegram_message(chat_id, f"⚠️ {getattr(e, 'detail', str(e))}")
+            return
+
     if text.startswith("/start"):
         from app.betting_engine import get_user_wallet_summary
         w = get_user_wallet_summary(user_id)
@@ -2098,7 +2175,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_photo(chat_id, png, "\n".join(lines), kb)
         return
 
-    elif text in ("/earn", "/ads", "/free"):
+    elif text in ("/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/free"):
         webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
         e_btn = (
             {"text": "🎬 Watch Ad & Earn Free Pearls", "web_app": {"url": webapp_url}}
@@ -2111,11 +2188,76 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"🎁 <b>EARN FREE BET PACKS (WATCH ADS)</b>\n\n"
             f"• Watch <b>{settings.ADS_REQUIRED_PER_CLAIM} short ads (~30s each)</b> ➔ Unlock <b>+{settings.AD_REWARD_PEARLS:g} 🔮 Pearls</b> or <b>+{settings.AD_REWARD_TICKETS:g} 🎟 Tickets</b> (ready to bet!)\n"
             f"• Cooldown: <b>1 hour</b> between packs | Daily Cap: <b>{settings.AD_DAILY_LIMIT} packs/day</b>\n\n"
-            f"👥 <b>INVITE &amp; EARN 10% FOREVER:</b>\n"
-            f"• <b>+50 🔮 Bonus</b> when your friend completes their first 3-ad pack\n"
-            f"• <b>10% Passive Commission</b> (+10 🔮 / +5 🎟) on every pack they claim!\n"
+            f"🗳️ <b>VOTE EVENT LIVE (Only Top 3 Win Rewards!):</b>\n"
+            f"• Run <code>/vote</code> for your personal vote link &amp; compete for <b>15,000 🔮 / 10,000 🔮 / 5,000 🔮</b>!\n"
             f"🔗 <code>{ref_link}</code>",
             {"inline_keyboard": [[e_btn], [{"text": "🎮 Back to Games", "callback_data": "bet_menu:all"}]]},
+        )
+        return
+
+    elif text in ("/showdown", "/vote", "/event"):
+        from app.betting_engine import get_showdown_user_summary
+        sd = get_showdown_user_summary(user_id)
+        vote_link = f"https://t.me/{settings.BOT_USERNAME}?start=vote_{user_id}"
+        q_badge = "✅ QUALIFIED" if sd["qualified"] else f"{sd['votes']}/{sd['vote_qualify_min']} to qualify"
+        await send_telegram_message(
+            chat_id,
+            f"🏆 <b>ORDINAL GRAND SHOWDOWN — VOTE EVENT</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🗳️ <b>Your Valid Votes:</b> <b>{sd['votes']}</b> ({q_badge})\n"
+            f"🏅 <b>Only Top 3 Voted Win Rewards!</b>\n"
+            f"• 🥇 Rank 1: <b>15,000 🔮 + 1,500 🎟</b>\n"
+            f"• 🥈 Rank 2: <b>10,000 🔮 + 1,000 🎟</b>\n"
+            f"• 🥉 Rank 3: <b>5,000 🔮 + 500 🎟</b>\n\n"
+            f"🔗 <b>Your Personal Vote Link:</b>\n<code>{vote_link}</code>\n\n"
+            f"<i>⚠️ Voters must start @{settings.BOT_USERNAME} and stay in {VOTE_GROUP_HANDLE}. Leaving the group or blocking the bot removes the vote automatically.</i>",
+            {
+                "inline_keyboard": [
+                    [{"text": "🏆 Vote Leaderboard", "callback_data": "showdown:lb"}, {"text": "📜 Vote Rules", "callback_data": "showdown:rules"}],
+                    [{"text": "🎮 Play Games", "callback_data": "bet_menu:all"}],
+                ]
+            },
+        )
+        return
+
+    elif text == "/votetop":
+        from app.betting_engine import get_showdown_leaderboards
+        lbs = get_showdown_leaderboards(10)
+        lines = ["🏆 <b>ORDINAL VOTE EVENT — LIVE TOP 10</b>", "<i>Only Top 3 (Min 25 Valid Votes) Win Rewards!</i>\n"]
+        for i, r in enumerate(lbs["top_votes"], 1):
+            nm = html.escape(str(r["first_name"] or r["username"] or r["telegram_id"]))
+            m = ["🥇", "🥈", "🥉"][i - 1] if i <= 3 else f"<b>#{i}</b>"
+            lines.append(f"{m} {nm} — <b>{r['votes']} votes</b>")
+        if not lbs["top_votes"]:
+            lines.append("<i>No votes yet — run /vote to get your personal vote link!</i>")
+        await send_telegram_message(chat_id, "\n".join(lines), {"inline_keyboard": [[{"text": "🗳️ My Vote Link", "callback_data": "showdown:home"}, {"text": "📜 Vote Rules", "callback_data": "showdown:rules"}]]})
+        return
+
+    elif text == "/cleanvotes":
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        from app.betting_engine import get_all_event_votes, remove_voter_vote
+        all_v = get_all_event_votes()
+        removed_left = 0
+        removed_blocked = 0
+        for row in all_v:
+            vid = int(row["voter_id"])
+            if not await is_user_in_vote_group(vid):
+                if remove_voter_vote(vid):
+                    removed_left += 1
+                continue
+            if await has_user_blocked_bot(vid):
+                if remove_voter_vote(vid):
+                    removed_blocked += 1
+        total_rem = removed_left + removed_blocked
+        await send_telegram_message(
+            chat_id,
+            f"🧹 <b>VOTE AUDIT COMPLETE</b>\n"
+            f"• Total Votes Checked: <b>{len(all_v)}</b>\n"
+            f"• Removed (Left {VOTE_GROUP_HANDLE}): <b>{removed_left}</b>\n"
+            f"• Removed (Blocked Bot): <b>{removed_blocked}</b>\n"
+            f"• ✅ Valid Remaining Votes: <b>{max(0, len(all_v) - total_rem)}</b>",
         )
         return
 
@@ -4820,7 +4962,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
     PUBLIC_GROUP_ACTIONS = {
         "claim_diya", "flash_diya", "trivia_ans", "open_box",
         "accept_duel", "switch_fest", "cmd_fest_menu", "cmd_arcade",
-        "pvp_accept_bet", "pvp_cancel_bet", "bet_menu", "bet_rules", "hub", "noop", "adminhelp_page", "betstats_page",
+        "pvp_accept_bet", "pvp_cancel_bet", "bet_menu", "bet_rules", "hub", "showdown", "noop", "adminhelp_page", "betstats_page",
         "play_dice_ai", "play_rps_ai", "rps_ai", "play_coin_ai", "coin_ai", "menu_pvp",
         "ludo_prompt", "ludo_create", "ludo_join", "ludo_ai", "ludo_start", "ludo_roll", "ludo_move", "ludo_refresh", "ludo_new", "ludo_exit",
         "c4_prompt", "c4_drop", "c4_new", "c4_refresh", "c4_join", "c4_ai", "c4_rematch",
@@ -4945,6 +5087,55 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             if not lb_rows:
                 lines.append("<i>No settled bets yet — play /bet to claim #1!</i>")
             await send_telegram_photo(chat_id, png, "\n".join(lines), {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "👤 Profile", "callback_data": "hub:profile"}]]})
+        return
+
+    if action == "showdown":
+        sub = parts[1] if len(parts) > 1 else "home"
+        if sub == "rules":
+            rules_txt = (
+                "📜 <b>ORDINAL VOTE EVENT — OFFICIAL RULES &amp; REWARDS</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━━━\n"
+                "🗳️ <b>STRICT VOTING RULES:</b>\n"
+                f"• Voters must <b>start @{settings.BOT_USERNAME}</b> AND be present in <b>{VOTE_GROUP_HANDLE}</b>.\n"
+                "• <b>1 verified vote per Telegram user</b> — self-voting and duplicates are blocked.\n"
+                f"• <b>Auto-Clean Protection:</b> If a voter leaves <b>{VOTE_GROUP_HANDLE}</b> or blocks the bot, their vote is <b>automatically removed</b>!\n"
+                "• Minimum <b>25 valid votes</b> required to qualify.\n\n"
+                "🏆 <b>ONLY TOP 3 VOTED WIN REWARDS (No Invite Rewards):</b>\n"
+                "• 🥇 <b>Rank 1:</b> <b>15,000 🔮 Pearls + 1,500 🎟 Tickets</b>\n"
+                "• 🥈 <b>Rank 2:</b> <b>10,000 🔮 Pearls + 1,000 🎟 Tickets</b>\n"
+                "• 🥉 <b>Rank 3:</b> <b>5,000 🔮 Pearls + 500 🎟 Tickets</b>"
+            )
+            await send_telegram_message(chat_id, rules_txt, {"inline_keyboard": [[{"text": "🗳️ My Vote & Invite Links", "callback_data": "showdown:home"}, {"text": "🏆 Standings", "callback_data": "showdown:lb"}]]})
+        elif sub == "lb":
+            from app.betting_engine import get_showdown_leaderboards
+            lbs = get_showdown_leaderboards(10)
+            lines = ["🏆 <b>SHOWDOWN STANDINGS</b>\n", "🗳️ <b>TOP VOTED (Min 25 to Qualify):</b>"]
+            for i, r in enumerate(lbs["top_votes"], 1):
+                nm = html.escape(str(r["first_name"] or r["username"] or r["telegram_id"]))
+                lines.append(f"<b>#{i}</b> {nm} — <b>{r['votes']} votes</b>")
+            if not lbs["top_votes"]:
+                lines.append("<i>No votes yet!</i>")
+            lines.append("\n👥 <b>TOP VERIFIED INVITERS:</b>")
+            for i, r in enumerate(lbs["top_invites"], 1):
+                nm = html.escape(str(r["first_name"] or r["username"] or r["telegram_id"]))
+                lines.append(f"<b>#{i}</b> {nm} — <b>{r['verified_invites']} verified</b>")
+            if not lbs["top_invites"]:
+                lines.append("<i>No verified invites yet!</i>")
+            await send_telegram_message(chat_id, "\n".join(lines), {"inline_keyboard": [[{"text": "🗳️ My Links", "callback_data": "showdown:home"}, {"text": "📜 Rules", "callback_data": "showdown:rules"}]]})
+        else:
+            from app.betting_engine import get_showdown_user_summary
+            sd = get_showdown_user_summary(user_id)
+            vote_link = f"https://t.me/{settings.BOT_USERNAME}?start=vote_{user_id}"
+            inv_link = f"https://t.me/{settings.BOT_USERNAME}?start=squad_{user_id}"
+            await send_telegram_message(
+                chat_id,
+                f"🏆 <b>YOUR SHOWDOWN STATS</b>\n"
+                f"• 🗳️ Votes: <b>{sd['votes']} / {sd['vote_qualify_min']}</b>\n"
+                f"• 👥 Verified Invites: <b>{sd['verified_invites']}</b>\n\n"
+                f"🔗 Vote Link: <code>{vote_link}</code>\n"
+                f"🔗 Invite Link: <code>{inv_link}</code>",
+                {"inline_keyboard": [[{"text": "🏆 Standings", "callback_data": "showdown:lb"}, {"text": "📜 Rules & Prizes", "callback_data": "showdown:rules"}]]},
+            )
         return
 
     if action == "noop":
@@ -6168,6 +6359,7 @@ async def handle_bot_chat_member(chat_member_update: Dict[str, Any]):
             conn = get_db_connection()
             with conn:
                 conn.execute("UPDATE users SET joined_groups = 0 WHERE telegram_id = ?", (user_id,))
+                conn.execute("DELETE FROM event_votes WHERE voter_id = ?", (user_id,))
             conn.close()
             
             print(f"[GROUP LEAVE DETECTED]: User {user_id} left {chat_title} (@{chat_username}). Verification reset to 0.")

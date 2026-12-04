@@ -106,12 +106,12 @@
         <!-- VIRAL REFERRAL COMMISSION CARD -->
         <div class="card" style="background: linear-gradient(145deg, #102a2a, #11162b); border-color: rgba(16, 185, 129, 0.4);">
             <div class="card-title">
-                <span>👥 Invite Friends — Earn Forever!</span>
-                <span class="pill pill-ok">+10% PASSIVE</span>
+                <span>🗳️ Vote Event — Top 3 Win Big!</span>
+                <span class="pill pill-ok">15K 🔮 1ST</span>
             </div>
             <p class="muted" style="margin-bottom: 10px;">
-                • Get <b>+50 🔮 Pearls</b> when your friend completes their first 3-ad pack!<br>
-                • Earn <b>10% passive commission</b> (+10 🔮 / +5 🎟) every time they claim an ad pack!
+                Only Top 3 Voted Players win (Min 25 valid votes, voters must stay in @Ordinal_Legacy &amp; keep bot unblocked):<br>
+                🥇 <b>Rank 1:</b> 15,000 🔮 + 1,500 🎟 &nbsp;|&nbsp; 🥈 <b>Rank 2:</b> 10,000 🔮 + 1,000 🎟 &nbsp;|&nbsp; 🥉 <b>Rank 3:</b> 5,000 🔮 + 500 🎟
             </p>
             <div class="grid-2" style="margin-bottom: 10px;">
                 <div class="stat-box">
@@ -124,15 +124,15 @@
                 </div>
             </div>
             <div class="grid-2">
-                <button class="btn btn-green" onclick="EarnApp.shareRef()">🚀 Share Link</button>
-                <button class="btn btn-ghost" onclick="EarnApp.copyRef()">📋 Copy Link</button>
+                <button class="btn btn-green" onclick="EarnApp.shareRef()">🗳️ Share Vote Link</button>
+                <button class="btn btn-ghost" onclick="EarnApp.copyRef()">📋 Copy Vote Link</button>
             </div>
         </div>
 
         <div class="card">
             <div class="card-title">
                 <span>🎰 Play 10 Live Games in Telegram</span>
-                <span class="pill pill-ok">UP TO 4.5x</span>
+                <span class="pill pill-ok">10 LIVE GAMES</span>
             </div>
             <p class="muted" style="margin-bottom: 12px;">
                 Use your free Pearls &amp; Tickets directly inside <b>@OrdinalLegacyEventBot</b> chat — Coinflip, Dice, 7UP, Dart, Slots, Crash, Mines, Hi-Lo, Wheel &amp; RPS!
@@ -249,12 +249,12 @@
             },
 
             refLink() {
-                return `https://t.me/${this.botUser}?start=ref_${this.tgId || ""}`;
+                return `https://t.me/${this.botUser}?start=vote_${this.tgId || ""}`;
             },
 
             copyRef() {
                 if (!this.tgId) return;
-                navigator.clipboard.writeText(this.refLink()).then(() => this.toast("📋 Referral link copied! Share with friends for +50 🔮 + 10% forever."));
+                navigator.clipboard.writeText(this.refLink()).then(() => this.toast("📋 Referral link copied! Share with friends and climb to Rank 1 for 15,000 🔮 Pearls!"));
             },
 
             shareRef() {
