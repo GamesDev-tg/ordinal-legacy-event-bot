@@ -448,8 +448,17 @@
                     }
                 }
 
-                // Fallback / Secondary: Monetag Rewarded Interstitial inside Mini-App
+                // Alternate Monetag & Giga.Pub across the 3-ad pack (Ad 2/3 tries Giga.Pub first)
                 const mFn = c.monetag_zone_id ? window["show_" + c.monetag_zone_id] : null;
+                const preferGiga = (this.adStatus && (this.adStatus.current_step % 2 === 1)) && (typeof window.showGiga === "function");
+                if (preferGiga) {
+                    try {
+                        await window.showGiga();
+                        return "gigapub";
+                    } catch (err) {
+                        if (typeof mFn !== "function") throw err;
+                    }
+                }
                 if (typeof mFn === "function") {
                     try {
                         await mFn({ type: "end", ymid: `${this.tgId}_${Date.now()}`, requestVar: "free_bet_pack" });
@@ -458,7 +467,6 @@
                         if (typeof window.showGiga !== "function") throw err;
                     }
                 }
-                // Tertiary Fallback: Giga.Pub Rewarded Ad (id=9500)
                 if (typeof window.showGiga === "function") {
                     await window.showGiga();
                     return "gigapub";
