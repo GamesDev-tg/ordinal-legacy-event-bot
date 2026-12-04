@@ -1930,6 +1930,14 @@ async def handle_bot_message(message: Dict[str, Any]):
                     )
                 except Exception:
                     pass
+                try:
+                    grp_id = get_system_setting("ordinal_legacy_group_chat_id", "") or VOTE_GROUP_HANDLE
+                    await send_telegram_message(
+                        grp_id,
+                        f"🗳️ <b>NEW VOTE!</b> <b>{html.escape(first_name)}</b> voted for <b>{html.escape(str(v_res['candidate_name']))}</b>! (Total: <b>{v_res['total_votes']}</b> votes)",
+                    )
+                except Exception:
+                    pass
             except Exception as e:
                 await send_telegram_message(chat_id, f"⚠️ {getattr(e, 'detail', str(e))}")
             return
