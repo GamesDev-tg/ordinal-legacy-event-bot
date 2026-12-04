@@ -52,6 +52,7 @@ class Settings:
     DEPOSIT_ACCOUNT_ID: int = int(os.getenv("DEPOSIT_ACCOUNT_ID", "8687313323"))
     DEPOSIT_ACCOUNT_USERNAME: str = os.getenv("DEPOSIT_ACCOUNT_USERNAME", "@OrdinaL_Finance").strip("'\" ")
     WITHDRAWALS_PAUSED: bool = os.getenv("WITHDRAWALS_PAUSED", "true").lower() in ("1", "true", "yes")
+    WITHDRAW_TAX_PERCENT: float = float(os.getenv("WITHDRAW_TAX_PERCENT", "5.0"))
     PVP_WIN_MULTIPLIER: float = 1.80   # Both bet B -> pot 2B -> winner gets 1.80*B (10% House Rake)
     BOT_WIN_MULTIPLIER: float = 1.90   # Player bets B vs Bot -> winner gets 1.90*B (+90% profit)
     SUPPORTED_RESOURCES = {

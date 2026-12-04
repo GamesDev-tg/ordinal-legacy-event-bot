@@ -2380,7 +2380,80 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "and your winnings are permanently recorded in your Vault ledger."
             )
         else:
-            await send_telegram_message(chat_id, f"✅ Withdrawals are OPEN! Contact {settings.DEPOSIT_ACCOUNT_USERNAME} with your User ID `{user_id}` to settle.")
+            parts = text.split()
+            if len(parts) < 3:
+                await send_telegram_message(
+                    chat_id,
+                    f"💸 <b>Withdraw Resources ({settings.WITHDRAW_TAX_PERCENT:g}% Tax)</b>\n"
+                    f"Usage: <code>/withdraw p 1000</code> or <code>/withdraw t 500</code>\n"
+                    f"Min: <code>500 🔮</code> | <code>250 🎟</code>"
+                )
+                return
+            r_arg = "pearls" if parts[1].lower().startswith("p") else ("tickets" if parts[1].lower().startswith("t") else "")
+            if not r_arg:
+                await send_telegram_message(chat_id, "❌ Resource must be <b>p</b> (pearls) or <b>t</b> (tickets).")
+                return
+            try:
+                amt = round(float(parts[2]), 2)
+            except ValueError:
+                await send_telegram_message(chat_id, "❌ Invalid amount.")
+                return
+            min_w = 500.0 if r_arg == "pearls" else 250.0
+            if amt < min_w:
+                await send_telegram_message(chat_id, f"❌ Minimum withdrawal is <b>{min_w:g}</b> {r_arg}.")
+                return
+            col = "pearls_balance" if r_arg == "pearls" else "tickets_balance"
+            icon = settings.SUPPORTED_RESOURCES[r_arg]["icon"]
+            conn = get_db_connection()
+            cur = conn.execute(f"UPDATE resource_wallets SET {col} = {col} - ? WHERE telegram_id = ? AND {col} >= ?", (amt, user_id, amt))
+            if cur.rowcount == 0:
+                conn.close()
+                await send_telegram_message(chat_id, f"❌ Insufficient <b>{r_arg}</b> balance in your Vault.")
+                return
+            new_bal = conn.execute(f"SELECT {col} FROM resource_wallets WHERE telegram_id = ?", (user_id,)).fetchone()[0]
+            tax = round(amt * (settings.WITHDRAW_TAX_PERCENT / 100.0), 2)
+            net_amt = round(amt - tax, 2)
+            conn.execute(
+                "INSERT INTO wallet_ledger (telegram_id, resource_type, amount, balance_after, tx_type, ref_id, note) VALUES (?, ?, ?, ?, 'withdraw', ?, ?)",
+                (user_id, r_arg, -amt, new_bal, f"wd_{user_id}_{int(time.time())}", f"Withdrawal (-{tax:g} tax, net {net_amt:g})"),
+            )
+            conn.commit()
+            conn.close()
+            await send_telegram_message(
+                chat_id,
+                f"✅ <b>Withdrawal Submitted!</b>\n"
+                f"• Debited: <b>{amt:g} {icon}</b>\n"
+                f"• Tax ({settings.WITHDRAW_TAX_PERCENT:g}%): <b>{tax:g} {icon}</b>\n"
+                f"• 💰 <b>Net Payout: {net_amt:g} {icon}</b>\n"
+                f"• Remaining Vault: <b>{new_bal:g} {icon}</b>\n\n"
+                f"🏦 {settings.DEPOSIT_ACCOUNT_USERNAME} will settle your net payout."
+            )
+            send_bot_log_sync(f"💸 <b>[WITHDRAWAL]</b> Player <code>{user_id}</code> ({html.escape(first_name)}) | Debited: <b>{amt:g} {icon}</b> | Tax: <b>{tax:g} {icon}</b> | Net Payout: <b>{net_amt:g} {icon}</b>")
+        return
+
+    elif text == "/vault":
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        conn = get_db_connection()
+        v = conn.execute(
+            "SELECT COALESCE(SUM(pearls_balance),0) as pb, COALESCE(SUM(tickets_balance),0) as tb, "
+            "COALESCE(SUM(pearls_locked),0) as pl, COALESCE(SUM(tickets_locked),0) as tl, "
+            "COALESCE(SUM(total_pearls_deposited),0) as pd, COALESCE(SUM(total_tickets_deposited),0) as td "
+            "FROM resource_wallets WHERE telegram_id < 900000000"
+        ).fetchone()
+        tr = conn.execute("SELECT pearls_reserve, tickets_reserve FROM house_treasury WHERE id = 1").fetchone()
+        conn.close()
+        await send_telegram_message(
+            chat_id,
+            f"🏦 <b>ADMIN VAULT OVERVIEW (/vault)</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"👥 <b>User Vaults</b>: <b>{v['pb']:g} 🔮</b> | <b>{v['tb']:g} 🎟</b>\n"
+            f"🔒 <b>Locked in Bets</b>: <b>{v['pl']:g} 🔮</b> | <b>{v['tl']:g} 🎟</b>\n"
+            f"📥 <b>Total Deposited</b>: <b>{v['pd']:g} 🔮</b> | <b>{v['td']:g} 🎟</b>\n"
+            f"🏛️ <b>House Reserve</b>: <b>{tr['pearls_reserve'] if tr else 0:g} 🔮</b> | <b>{tr['tickets_reserve'] if tr else 0:g} 🎟</b>\n"
+            f"💸 <b>Withdraw Tax</b>: <b>{settings.WITHDRAW_TAX_PERCENT:g}%</b>"
+        )
         return
 
     elif text.startswith("/credit"):
