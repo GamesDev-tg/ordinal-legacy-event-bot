@@ -269,14 +269,58 @@ async def send_telegram_animation(chat_id: int, gif_bytes: bytes, caption: str =
         files = {"animation": (filename, gif_bytes, "image/gif")}
         client = get_async_http_client()
         resp = await client.post(url, data=data, files=files)
-        if resp.status_code == 200 and resp.json().get("ok"):
-            return True
+        if resp.status_code == 200:
+            rj = resp.json()
+            if rj.get("ok"):
+                return rj.get("result", {}).get("message_id") or True
     except Exception as e:
         print(f"[SEND_ANIMATION_FALLBACK]: {e}")
     if caption:
-        await send_telegram_message(chat_id, caption, reply_markup)
+        return await send_telegram_message(chat_id, caption, reply_markup)
     return True
 
+
+
+
+_ACTIVE_GAME_UI_MSG: Dict[Tuple[int, int], int] = {}
+
+
+async def clear_telegram_reply_markup(chat_id: int, message_id: Optional[int]) -> None:
+    """Removes inline keyboard buttons from a previous game/menu message."""
+    if not message_id or isinstance(message_id, bool) or is_mock_token():
+        return
+    try:
+        url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/editMessageReplyMarkup"
+        client = get_async_http_client()
+        await client.post(url, json={"chat_id": chat_id, "message_id": int(message_id), "reply_markup": {"inline_keyboard": []}})
+    except Exception:
+        pass
+
+
+async def _clear_old_game_buttons(chat_id: int, user_id: int, clicked_msg_id: Optional[int] = None) -> None:
+    """Clears buttons from both the user's previous tracked game message and any clicked old button message."""
+    key = (int(chat_id), int(user_id))
+    prev_id = _ACTIVE_GAME_UI_MSG.pop(key, None)
+    to_clear = set()
+    if prev_id and not isinstance(prev_id, bool):
+        to_clear.add(int(prev_id))
+    if clicked_msg_id and not isinstance(clicked_msg_id, bool):
+        to_clear.add(int(clicked_msg_id))
+    for mid in to_clear:
+        await clear_telegram_reply_markup(chat_id, mid)
+
+
+def _register_active_game_msg(chat_id: int, user_id: int, sent_res: Any) -> None:
+    """Stores the latest game message_id so its buttons are cleared when the next game starts."""
+    mid = None
+    if isinstance(sent_res, int) and not isinstance(sent_res, bool):
+        mid = sent_res
+    elif isinstance(sent_res, dict):
+        mid = sent_res.get("message_id") or sent_res.get("result", {}).get("message_id")
+    if mid:
+        if len(_ACTIVE_GAME_UI_MSG) > 5000:
+            _ACTIVE_GAME_UI_MSG.clear()
+        _ACTIVE_GAME_UI_MSG[(int(chat_id), int(user_id))] = int(mid)
 
 
 def _build_bet_games_keyboard(user_id: int, is_private: bool = False) -> Dict[str, Any]:
@@ -1961,12 +2005,15 @@ async def handle_bot_message(message: Dict[str, Any]):
                     f"• Stake: <b>{res['stake']:g} {icon}</b> | Payout: <b>{res['payout']:g} {icon} ({res['multiplier']}x)</b>\n"
                     f"• 💰 New Balance: <b>{res['new_balance']:g} {icon}</b>"
                 )
+                await _clear_old_game_buttons(chat_id, user_id)
                 try:
                     from app.banner_engine import generate_live_game_result_gif
                     gif = generate_live_game_result_gif(g_id, first_name, res_t, res["stake"], res["payout"], res["multiplier"], summary, out)
-                    await send_telegram_animation(chat_id, gif, caption, rep_kb, filename=f"{g_id}_result.gif")
+                    _sent = await send_telegram_animation(chat_id, gif, caption, rep_kb, filename=f"{g_id}_result.gif")
+                    _register_active_game_msg(chat_id, user_id, _sent)
                 except Exception:
-                    await send_telegram_message(chat_id, caption, rep_kb)
+                    _sent = await send_telegram_message(chat_id, caption, rep_kb)
+                    _register_active_game_msg(chat_id, user_id, _sent)
             except Exception as e:
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
             return
@@ -1979,11 +2026,14 @@ async def handle_bot_message(message: Dict[str, Any]):
             "• <code>/dart p 100</code> · <code>/slots p 100</code> · <code>/crash p 100 1.5</code>\n"
             "• <code>/tip @user 100 p</code> · <code>/betlb</code> · <code>/profile</code>"
         )
+        await _clear_old_game_buttons(chat_id, user_id)
         logo_bytes = get_live_logo_bytes()
         if logo_bytes:
-            await send_telegram_animation(chat_id, logo_bytes, hub_cap, games_kb, filename="ordinal_arena_logo.gif")
+            _sent = await send_telegram_animation(chat_id, logo_bytes, hub_cap, games_kb, filename="ordinal_arena_logo.gif")
+            _register_active_game_msg(chat_id, user_id, _sent)
         else:
-            await send_telegram_message(chat_id, hub_cap, games_kb)
+            _sent = await send_telegram_message(chat_id, hub_cap, games_kb)
+            _register_active_game_msg(chat_id, user_id, _sent)
         return
 
     elif text in ("/wallet", "/balance", "/bal", "/w"):
@@ -2171,7 +2221,6 @@ async def handle_bot_message(message: Dict[str, Any]):
             res = admin_credit_user_resource(t_uid, r_type, amt, user_id, "Admin Direct Credit")
             icon = settings.SUPPORTED_RESOURCES[r_type]["icon"]
             await send_telegram_message(chat_id, f"✅ Credited <b>{amt} {icon} {r_type}</b> to <code>{t_uid}</code>. New balance: <code>{res['new_balance']} {icon}</code>")
-            send_bot_log_sync(f"🏦 <b>[ADMIN CREDIT]</b> Admin <code>{user_id}</code> credited <b>+{amt} {icon} {r_type}</b> to <code>{t_uid}</code> | New Bal: <b>{res['new_balance']} {icon}</b>")
             try:
                 await send_telegram_message(t_uid, f"🎉 <b>Vault Credited!</b>\nAn admin verified your deposit: <b>+{amt} {icon} {r_type.title()}</b> added to your Bet Arena Vault!")
             except Exception:
@@ -4804,12 +4853,16 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     f"• 💰 New Balance: <b>{res['new_balance']:g} {icon}</b>"
                 )
                 p_name = callback_query.get("from", {}).get("first_name", "Player")
+                _clicked_mid = callback_query.get("message", {}).get("message_id")
+                await _clear_old_game_buttons(chat_id, user_id, clicked_msg_id=_clicked_mid)
                 try:
                     from app.banner_engine import generate_live_game_result_gif
                     gif = generate_live_game_result_gif(g_id, p_name, res_t, res["stake"], res["payout"], res["multiplier"], summary, out)
-                    await send_telegram_animation(chat_id, gif, caption, rep_kb, filename=f"{g_id}_result.gif")
+                    _sent = await send_telegram_animation(chat_id, gif, caption, rep_kb, filename=f"{g_id}_result.gif")
+                    _register_active_game_msg(chat_id, user_id, _sent)
                 except Exception:
-                    await send_telegram_message(chat_id, caption, rep_kb)
+                    _sent = await send_telegram_message(chat_id, caption, rep_kb)
+                    _register_active_game_msg(chat_id, user_id, _sent)
             except Exception as e:
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
         return
@@ -4970,7 +5023,8 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                         row_btns.append({"text": "⬜", "callback_data": f"bet_mines_pick:{user_id}:{mid}:{idx}"})
                     grid_rows.append(row_btns)
                 grid_rows.append([{"text": "📜 Rules", "callback_data": "bet_rules:mines"}])
-                await send_telegram_message(
+                await _clear_old_game_buttons(chat_id, user_id, clicked_msg_id=callback_query.get("message", {}).get("message_id"))
+                _sent_m = await send_telegram_message(
                     chat_id,
                     f"💣 <b>LIVE CYBER MINES ({mid})</b>\n"
                     f"• Stake: <b>{amt:g} {icon}</b> | Hidden Mines: <b>6</b>\n"
@@ -5059,7 +5113,8 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                         [{"text": "📜 Rules", "callback_data": "bet_rules:hilo"}]
                     ]
                 }
-                await send_telegram_message(
+                await _clear_old_game_buttons(chat_id, user_id, clicked_msg_id=callback_query.get("message", {}).get("message_id"))
+                _sent_h = await send_telegram_message(
                     chat_id,
                     f"🃏 <b>LIVE HI-LO CARD ARENA ({mid})</b>\n"
                     f"• Stake: <b>{amt:g} {icon}</b> | Streak: <b>0/2</b>\n"
