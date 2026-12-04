@@ -2439,6 +2439,32 @@ async def handle_bot_message(message: Dict[str, Any]):
             send_bot_log_sync(f"💸 <b>[WITHDRAWAL]</b> Player <code>{user_id}</code> ({html.escape(first_name)}) | Debited: <b>{amt:g} {icon}</b> | Tax: <b>{tax:g} {icon}</b> | Net Payout: <b>{net_amt:g} {icon}</b>")
         return
 
+    elif text in ("/promoter", "/promo"):
+        promo_link = f"https://t.me/{settings.BOT_USERNAME}?start=squad_{user_id}"
+        conn = get_db_connection()
+        total_refs = conn.execute(
+            "SELECT COUNT(*) as c FROM referrals WHERE referrer_id = ? AND referred_id NOT IN (SELECT voter_id FROM event_votes)",
+            (user_id,),
+        ).fetchone()["c"]
+        qual_refs = conn.execute(
+            "SELECT COUNT(*) as c FROM referrals r WHERE r.referrer_id = ? "
+            "AND r.referred_id NOT IN (SELECT voter_id FROM event_votes) "
+            "AND (SELECT COUNT(*) FROM bet_matches b WHERE b.p1_id = r.referred_id AND b.status = 'finished') >= 5",
+            (user_id,),
+        ).fetchone()["c"]
+        conn.close()
+        badge = "✅ QUALIFIED (10 Enchants!)" if qual_refs >= 20 else f"{qual_refs} / 20 to qualify"
+        await send_telegram_message(
+            chat_id,
+            f"🌟 <b>PROMOTER TRACKER</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"• 👥 <b>Eligible Invites</b> (non-voters): <b>{total_refs}</b>\n"
+            f"• ✅ <b>Qualified Invites</b> (5+ bets): <b>{badge}</b>\n\n"
+            f"🔗 <b>Your Promoter Link:</b>\n<code>{promo_link}</code>\n\n"
+            f"<i>Note: Already-voted participants cannot count in your invited list. Top 3 vote winners are excluded from the 10 Enchant promoter bonus.</i>"
+        )
+        return
+
     elif text == "/vault":
         if not is_admin(user_id):
             await send_telegram_message(chat_id, "⛔ Admin privileges required.")
