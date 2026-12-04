@@ -1811,3 +1811,179 @@ def get_bet_leaderboard_banner_rows(limit: int = 8) -> List[Dict[str, Any]]:
         }
         for r in rows
     ]
+
+
+# ---------------------------------------------------------------------------
+# Rewarded Ads Engine (3-Ad Packs: +100 Pearls / +50 Tickets, 1hr Gap, 10/day + 10% Referral)
+# ---------------------------------------------------------------------------
+def _parse_ledger_ts(ts_str: str) -> Optional[float]:
+    if not ts_str:
+        return None
+    try:
+        clean_ts = str(ts_str).split(".")[0].replace("T", " ")
+        dt = datetime.datetime.strptime(clean_ts, "%Y-%m-%d %H:%M:%S")
+        return dt.replace(tzinfo=datetime.timezone.utc).timestamp()
+    except Exception:
+        return None
+
+
+def get_user_ad_status(telegram_id: int) -> Dict[str, Any]:
+    today_prefix = datetime.datetime.utcnow().strftime("%Y-%m-%d")
+    conn = get_db_connection()
+    try:
+        reward_rows = conn.execute(
+            """SELECT id, created_at FROM wallet_ledger
+               WHERE telegram_id = ? AND tx_type = 'ad_reward'
+               ORDER BY id DESC LIMIT 25""",
+            (telegram_id,),
+        ).fetchall()
+        last_reward_id = int(reward_rows[0]["id"]) if reward_rows else 0
+        step_rows = conn.execute(
+            """SELECT id, created_at FROM wallet_ledger
+               WHERE telegram_id = ? AND tx_type = 'ad_step' AND id > ?
+               ORDER BY id DESC LIMIT 10""",
+            (telegram_id, last_reward_id),
+        ).fetchall()
+        ref_count_row = conn.execute("SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ?", (telegram_id,)).fetchone()
+        ref_earn_row = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS s FROM wallet_ledger WHERE telegram_id = ? AND tx_type IN ('ref_ad_comm', 'ref_first_earn')",
+            (telegram_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    today_count = sum(1 for r in reward_rows if str(r["created_at"] or "").startswith(today_prefix))
+    now_ts = time.time()
+
+    cooldown_left = 0
+    if reward_rows:
+        ts = _parse_ledger_ts(reward_rows[0]["created_at"])
+        if ts is not None and (now_ts - ts) < settings.AD_COOLDOWN_SECONDS:
+            cooldown_left = max(0, int(settings.AD_COOLDOWN_SECONDS - (now_ts - ts)))
+
+    step_cooldown_left = 0
+    if step_rows and cooldown_left == 0:
+        ts_s = _parse_ledger_ts(step_rows[0]["created_at"])
+        if ts_s is not None and (now_ts - ts_s) < settings.AD_MIN_STEP_SECONDS:
+            step_cooldown_left = max(0, int(settings.AD_MIN_STEP_SECONDS - (now_ts - ts_s)))
+
+    ads_required = max(1, int(settings.ADS_REQUIRED_PER_CLAIM))
+    current_step = 0 if cooldown_left > 0 else min(ads_required - 1, len(step_rows))
+    limit = int(settings.AD_DAILY_LIMIT)
+
+    return {
+        "ads_watched_today": today_count,
+        "daily_limit": limit,
+        "remaining_today": max(0, limit - today_count),
+        "cooldown_left": cooldown_left,
+        "step_cooldown_left": step_cooldown_left,
+        "current_step": current_step,
+        "ads_required": ads_required,
+        "reward_pearls": settings.AD_REWARD_PEARLS,
+        "reward_tickets": settings.AD_REWARD_TICKETS,
+        "adsgram_block_id": settings.ADSGRAM_BLOCK_ID,
+        "adsgram_task_block_id": settings.ADSGRAM_TASK_BLOCK_ID,
+        "adsgram_debug": settings.ADSGRAM_DEBUG,
+        "monetag_zone_id": settings.MONETAG_ZONE_ID,
+        "monetag_sdk_url": settings.MONETAG_SDK_URL,
+        "ref_count": int(ref_count_row["c"] or 0) if ref_count_row else 0,
+        "ref_earned": _fmt_amt(ref_earn_row["s"] if ref_earn_row else 0.0),
+    }
+
+
+def record_ad_step(telegram_id: int, resource_type: str = "pearls", provider: str = "adsgram", bypass_step_timer: bool = False) -> Dict[str, Any]:
+    if resource_type not in ("pearls", "tickets"):
+        raise HTTPException(status_code=400, detail="Resource must be pearls or tickets.")
+    status = get_user_ad_status(telegram_id)
+    if status["remaining_today"] <= 0:
+        raise HTTPException(status_code=429, detail=f"Daily limit reached ({status['daily_limit']}/{status['daily_limit']} packs). Come back tomorrow!")
+    if status["cooldown_left"] > 0:
+        mins = max(1, (status["cooldown_left"] + 59) // 60)
+        raise HTTPException(status_code=429, detail=f"Next free pack unlocks in {mins}m (1-hour cooldown).")
+    if not bypass_step_timer and status["step_cooldown_left"] > 0:
+        raise HTTPException(status_code=429, detail=f"Watch the full 30s ad ({status['step_cooldown_left']}s remaining).")
+
+    ads_required = status["ads_required"]
+    next_step = status["current_step"] + 1
+    ref_id = "AD-" + str(uuid.uuid4())[:8].upper()
+
+    conn = get_db_connection()
+    try:
+        with conn:
+            u = conn.execute("SELECT telegram_id FROM users WHERE telegram_id = ?", (telegram_id,)).fetchone()
+            if not u:
+                raise HTTPException(status_code=404, detail="Please /start @OrdinalLegacyEventBot in Telegram first.")
+            w = ensure_wallet(conn, telegram_id)
+            col = "pearls_balance" if resource_type == "pearls" else "tickets_balance"
+            cur_bal = float(w.get(col, 0.0) or 0.0)
+
+            if next_step < ads_required:
+                conn.execute(
+                    """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                       VALUES (?, ?, 'ad_step', 0, ?, ?, ?)""",
+                    (telegram_id, resource_type, cur_bal, ref_id, f"Ad {next_step}/{ads_required} ({provider})"),
+                )
+                completed = False
+                reward_amt = 0.0
+                new_bal = cur_bal
+            else:
+                reward_amt = settings.AD_REWARD_PEARLS if resource_type == "pearls" else settings.AD_REWARD_TICKETS
+                new_bal = _fmt_amt(cur_bal + reward_amt)
+                conn.execute(f"UPDATE resource_wallets SET {col} = ? WHERE telegram_id = ?", (new_bal, telegram_id))
+                conn.execute(
+                    """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                       VALUES (?, ?, 'ad_reward', ?, ?, ?, ?)""",
+                    (telegram_id, resource_type, reward_amt, new_bal, ref_id, f"3-Ad Free Pack ({provider})"),
+                )
+                completed = True
+
+                # Passive 10% Referral Commission + First-Earn +50 Pearl Activation Bonus
+                ref_row = conn.execute("SELECT referrer_id FROM referrals WHERE referred_id = ?", (telegram_id,)).fetchone()
+                referrer_id = ref_row["referrer_id"] if ref_row else None
+                if referrer_id and int(referrer_id) != int(telegram_id):
+                    ref_u = conn.execute("SELECT telegram_id FROM users WHERE telegram_id = ?", (referrer_id,)).fetchone()
+                    if ref_u:
+                        rw = ensure_wallet(conn, referrer_id)
+                        comm = _fmt_amt(reward_amt * settings.AD_REFERRAL_COMMISSION_RATE)
+                        if comm > 0:
+                            r_new_bal = _fmt_amt(float(rw.get(col, 0.0) or 0.0) + comm)
+                            conn.execute(f"UPDATE resource_wallets SET {col} = ? WHERE telegram_id = ?", (r_new_bal, referrer_id))
+                            conn.execute(
+                                """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                                   VALUES (?, ?, 'ref_ad_comm', ?, ?, ?, ?)""",
+                                (referrer_id, resource_type, comm, r_new_bal, ref_id, f"10% Ad Referral from {telegram_id}"),
+                            )
+                        # First-ever /earn pack completion bonus (+50 Pearls)
+                        prev_claims = conn.execute(
+                            "SELECT COUNT(*) AS c FROM wallet_ledger WHERE telegram_id = ? AND tx_type = 'ad_reward'",
+                            (telegram_id,),
+                        ).fetchone()["c"]
+                        if int(prev_claims or 0) == 1 and settings.AD_REFERRAL_FIRST_BONUS > 0:
+                            rw2 = ensure_wallet(conn, referrer_id)
+                            fb = _fmt_amt(settings.AD_REFERRAL_FIRST_BONUS)
+                            p_new = _fmt_amt(float(rw2.get("pearls_balance", 0.0) or 0.0) + fb)
+                            conn.execute("UPDATE resource_wallets SET pearls_balance = ? WHERE telegram_id = ?", (p_new, referrer_id))
+                            conn.execute(
+                                """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
+                                   VALUES (?, 'pearls', 'ref_first_earn', ?, ?, ?, ?)""",
+                                (referrer_id, fb, p_new, ref_id, f"First-Earn Referral Bonus ({telegram_id})"),
+                            )
+    finally:
+        conn.close()
+
+    updated = get_user_ad_status(telegram_id)
+    return {
+        "success": True,
+        "completed": completed,
+        "step": next_step,
+        "required": ads_required,
+        "ref_id": ref_id,
+        "resource_type": resource_type,
+        "reward": reward_amt,
+        "new_balance": new_bal,
+        "ad_status": updated,
+    }
+
+
+def claim_ad_reward(telegram_id: int, resource_type: str = "pearls", provider: str = "adsgram") -> Dict[str, Any]:
+    return record_ad_step(telegram_id, resource_type, provider)

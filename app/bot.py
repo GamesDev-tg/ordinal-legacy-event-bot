@@ -283,6 +283,21 @@ async def send_telegram_animation(chat_id: int, gif_bytes: bytes, caption: str =
 
 
 _ACTIVE_GAME_UI_MSG: Dict[Tuple[int, int], int] = {}
+_BET_SPAM_COOLDOWN: Dict[int, float] = {}
+
+
+def _check_bet_rate_limit(user_id: int, min_gap: float = 1.2) -> Optional[str]:
+    now = time.time()
+    last = _BET_SPAM_COOLDOWN.get(user_id, 0.0)
+    if now - last < min_gap:
+        return f"⏳ Slow down! Wait {round(min_gap - (now - last), 1)}s before placing your next bet."
+    _BET_SPAM_COOLDOWN[user_id] = now
+    if len(_BET_SPAM_COOLDOWN) > 5000:
+        cutoff = now - 60.0
+        for k in [u for u, ts in _BET_SPAM_COOLDOWN.items() if ts < cutoff]:
+            _BET_SPAM_COOLDOWN.pop(k, None)
+    return None
+
 
 
 async def clear_telegram_reply_markup(chat_id: int, message_id: Optional[int]) -> None:
@@ -326,9 +341,9 @@ def _register_active_game_msg(chat_id: int, user_id: int, sent_res: Any) -> None
 def _build_bet_games_keyboard(user_id: int, is_private: bool = False) -> Dict[str, Any]:
     webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
     mini_btn = (
-        {"text": "🚀 Open Mini-App Arena", "web_app": {"url": webapp_url}}
+        {"text": "🎁 Free Pearls (Watch Ads)", "web_app": {"url": webapp_url}}
         if is_private
-        else {"text": "🚀 Open Mini-App Arena", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
+        else {"text": "🎁 Free Pearls (Watch Ads)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
     )
     return {
         "inline_keyboard": [
@@ -1570,7 +1585,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1616,7 +1631,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -1861,7 +1876,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Open'}\n\n"
             f"🎮 <i>Tap below to enter the 10-Game Betting Arena or manage deposits!</i>"
         )
-        app_btn = {"text": "⚡ Open 10-Game Mini-App & Vault", "web_app": {"url": webapp_url}} if is_private else {"text": "⚡ Open 10-Game Mini-App & Vault", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}
+        app_btn = {"text": "⚡ Open 10-Game Mini-App & Vault", "web_app": {"url": webapp_url}} if is_private else {"text": "⚡ Open 10-Game Mini-App & Vault", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
         keyboard = {
             "inline_keyboard": [
                 [{"text": "🎰 Play Live Games in Chat", "callback_data": "bet_menu:all"}],
@@ -2081,6 +2096,27 @@ async def handle_bot_message(message: Dict[str, Any]):
             lines.append("<i>No settled bets yet — play /bet to claim #1!</i>")
         kb = {"inline_keyboard": [[{"text": "🎮 Play Now", "callback_data": "hub:games"}, {"text": "👤 My Profile", "callback_data": "hub:profile"}]]}
         await send_telegram_photo(chat_id, png, "\n".join(lines), kb)
+        return
+
+    elif text in ("/earn", "/ads", "/free"):
+        webapp_url = f"{settings.MINI_APP_URL}?tg_id={user_id}"
+        e_btn = (
+            {"text": "🎬 Watch Ad & Earn Free Pearls", "web_app": {"url": webapp_url}}
+            if is_private
+            else {"text": "🎬 Watch Ad & Earn Free Pearls", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
+        )
+        ref_link = f"https://t.me/{settings.BOT_USERNAME}?start=ref_{user_id}"
+        await send_telegram_message(
+            chat_id,
+            f"🎁 <b>EARN FREE BET PACKS (WATCH ADS)</b>\n\n"
+            f"• Watch <b>{settings.ADS_REQUIRED_PER_CLAIM} short ads (~30s each)</b> ➔ Unlock <b>+{settings.AD_REWARD_PEARLS:g} 🔮 Pearls</b> or <b>+{settings.AD_REWARD_TICKETS:g} 🎟 Tickets</b> (ready to bet!)\n"
+            f"• Cooldown: <b>1 hour</b> between packs | Daily Cap: <b>{settings.AD_DAILY_LIMIT} packs/day</b>\n\n"
+            f"👥 <b>INVITE &amp; EARN 10% FOREVER:</b>\n"
+            f"• <b>+50 🔮 Bonus</b> when your friend completes their first 3-ad pack\n"
+            f"• <b>10% Passive Commission</b> (+10 🔮 / +5 🎟) on every pack they claim!\n"
+            f"🔗 <code>{ref_link}</code>",
+            {"inline_keyboard": [[e_btn], [{"text": "🎮 Back to Games", "callback_data": "bet_menu:all"}]]},
+        )
         return
 
     elif text.startswith("/tip"):
@@ -2383,7 +2419,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             )
             bet_hub_kb = {
                 "inline_keyboard": [
-                    [{"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}} if is_private else {"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=bet"}],
+                    [{"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "web_app": {"url": f"{settings.MINI_APP_URL}?tg_id={user_id}"}} if is_private else {"text": "⚡ Open 10-Game Bet Arena (Mini-App)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}],
                     [
                         {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
                         {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}

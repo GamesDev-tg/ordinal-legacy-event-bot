@@ -23,6 +23,14 @@ from app.betting_engine import (
     get_bet_leaderboard,
 )
 
+
+def _require_mini_app_betting_enabled():
+    if not settings.MINI_APP_BETTING_ENABLED:
+        raise HTTPException(
+            status_code=403,
+            detail="🎰 Betting is exclusively inside @OrdinalLegacyEventBot Telegram chat! Use /bet to play live games.",
+        )
+
 router = APIRouter(prefix="/api/bet", tags=["Betting Arena"])
 
 class DepositCreateRequest(BaseModel):
@@ -150,6 +158,7 @@ def api_bot_instant_play(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
+    _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
     res = play_instant_bot_bet(uid, req.game_type, req.resource_type, req.stake, req.payload)
     try:
@@ -166,6 +175,7 @@ def api_bot_stateful_start(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
+    _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
     return start_stateful_bot_game(uid, req.game_type, req.resource_type, req.stake)
 
@@ -175,6 +185,7 @@ def api_bot_stateful_action(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
+    _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
     return action_stateful_bot_game(uid, req.match_id, req.payload)
 
@@ -184,6 +195,7 @@ def api_pvp_create(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
+    _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
     return create_pvp_wager(uid, req.game_type, req.resource_type, req.stake, req.choice_payload)
 
@@ -202,6 +214,7 @@ def api_pvp_join(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
+    _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
     res = join_pvp_wager(uid, req.match_id, req.payload)
     try:
@@ -220,6 +233,7 @@ def api_pvp_action(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
+    _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
     return action_pvp_live_game(uid, req.match_id, req.payload)
 
@@ -268,3 +282,49 @@ def api_admin_approve_deposit(req: AdminProcessDepositRequest):
     except Exception:
         pass
     return res
+
+
+class AdClaimRequest(BaseModel):
+    resource_type: str = "pearls"
+    provider: str = "adsgram"
+
+
+@router.get("/ads/status")
+def api_ads_status(
+    authorization: Optional[str] = Header(None),
+    x_telegram_id: Optional[str] = Header(None),
+):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.betting_engine import get_user_ad_status
+    return {"success": True, **get_user_ad_status(uid)}
+
+
+@router.post("/ads/claim")
+def api_ads_claim(
+    req: AdClaimRequest,
+    authorization: Optional[str] = Header(None),
+    x_telegram_id: Optional[str] = Header(None),
+):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.betting_engine import claim_ad_reward
+    return claim_ad_reward(uid, req.resource_type, req.provider)
+
+
+@router.get("/ads/adsgram-callback")
+def api_adsgram_s2s_callback(userid: int, resource: str = "pearls", secret: str = ""):
+    """Server-to-Server (S2S) reward webhook for Adsgram rewarded ads."""
+    if settings.ADSGRAM_WEBHOOK_SECRET and secret != settings.ADSGRAM_WEBHOOK_SECRET:
+        raise HTTPException(status_code=403, detail="Invalid webhook secret")
+    from app.betting_engine import claim_ad_reward
+    return claim_ad_reward(int(userid), resource, provider="adsgram_s2s")
+
+
+@router.post("/ads/step")
+def api_ads_step(
+    req: AdClaimRequest,
+    authorization: Optional[str] = Header(None),
+    x_telegram_id: Optional[str] = Header(None),
+):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.betting_engine import record_ad_step
+    return record_ad_step(uid, req.resource_type, req.provider)

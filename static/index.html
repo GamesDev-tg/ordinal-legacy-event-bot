@@ -3,243 +3,520 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Ordinal Legacy — Bet Arena & Vault</title>
+    <title>Ordinal Legacy — Free Earn &amp; Vault Hub</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="/static/css/betting.css?v=bet_v1.0">
+    <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
+    <style>
+        :root {
+            --bg: #070914;
+            --card: #11162b;
+            --card2: #181f3c;
+            --border: rgba(148, 163, 184, 0.18);
+            --gold: #fbbf24;
+            --purple: #a855f7;
+            --green: #10b981;
+            --red: #ef4444;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background: radial-gradient(circle at top, #241046 0%, var(--bg) 55%); color: var(--text); min-height: 100vh; padding-bottom: 84px; }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: rgba(10, 13, 28, 0.88); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
+        .brand { font-weight: 900; font-size: 0.95rem; letter-spacing: 0.4px; color: var(--gold); }
+        .chips { display: flex; gap: 8px; }
+        .chip { background: var(--card2); border: 1px solid var(--border); padding: 5px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 800; }
+        .container { max-width: 520px; margin: 0 auto; padding: 16px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+        .card-title { font-size: 0.94rem; font-weight: 800; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .muted { color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
+        .progress-track { height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; margin: 10px 0; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #a855f7, #fbbf24); width: 0%; transition: width 0.3s ease; }
+        .steps-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+        .step-box { background: #0b1024; border: 1px solid var(--border); border-radius: 10px; padding: 8px 6px; text-align: center; font-size: 0.74rem; font-weight: 800; color: var(--muted); }
+        .step-box.done { background: rgba(16, 185, 129, 0.16); border-color: #10b981; color: #6ee7b7; }
+        .step-box.active { background: rgba(251, 191, 36, 0.14); border-color: #fbbf24; color: #fde68a; }
+        .btn { width: 100%; border: none; border-radius: 12px; padding: 13px 14px; font-size: 0.88rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: transform 0.12s ease, opacity 0.15s; text-decoration: none; }
+        .btn:active { transform: scale(0.98); }
+        .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+        .btn-gold { background: linear-gradient(135deg, #f59e0b, #fbbf24); color: #0f172a; }
+        .btn-purple { background: linear-gradient(135deg, #7c3aed, #a855f7); color: #ffffff; }
+        .btn-green { background: linear-gradient(135deg, #059669, #10b981); color: #ffffff; }
+        .btn-ghost { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .stat-box { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+        .stat-val { font-size: 1.2rem; font-weight: 900; margin-top: 4px; }
+        .field { width: 100%; background: #0a0f22; border: 1px solid var(--border); color: var(--text); padding: 11px 12px; border-radius: 10px; margin-bottom: 10px; font-size: 0.88rem; }
+        .pill { font-size: 0.7rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+        .pill-warn { background: rgba(245, 158, 11, 0.18); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4); }
+        .pill-ok { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(10, 13, 28, 0.94); backdrop-filter: blur(12px); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 10px 8px; z-index: 30; }
+        .nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 0.72rem; font-weight: 700; color: var(--muted); cursor: pointer; padding: 4px 16px; border-radius: 10px; }
+        .nav-item.active { color: var(--gold); background: rgba(251, 191, 36, 0.1); }
+        .toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); background: #1e293b; border: 1px solid var(--gold); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 0.82rem; font-weight: 700; z-index: 99; display: none; max-width: 92%; text-align: center; }
+        .row-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); font-size: 0.82rem; }
+        .row-item:last-child { border-bottom: none; }
+        .adsgram-task-slot { margin-top: 10px; border-radius: 12px; overflow: hidden; }
+        adsgram-task { --adsgram-task-bg: #181f3c; --adsgram-task-color: #f8fafc; --adsgram-task-button-bg: #10b981; --adsgram-task-button-color: #ffffff; display: block; width: 100%; }
+    </style>
 </head>
 <body>
-
-    <header class="arena-header">
-        <div class="brand-box">
-            <span>⚡</span>
-            <span>ORDINAL BET ARENA</span>
-        </div>
-        <div class="wallet-chips">
-            <div class="wallet-chip" onclick="BetApp.switchTab('vault')" title="Pearls Balance">
-                <span>🔮</span>
-                <span id="hdr-pearls">0</span>
-            </div>
-            <div class="wallet-chip tickets" onclick="BetApp.switchTab('vault')" title="Tickets Balance">
-                <span>🎟</span>
-                <span id="hdr-tickets">0</span>
-            </div>
-            <button class="deposit-quick-btn" onclick="BetApp.switchTab('vault')">+ DEPOSIT</button>
+    <header class="header">
+        <div class="brand">💎 ORDINAL HUB</div>
+        <div class="chips">
+            <div class="chip" id="hdr-pearls">🔮 0</div>
+            <div class="chip" id="hdr-tickets">🎟 0</div>
         </div>
     </header>
 
-    <div class="demo-strip" id="demo-strip" style="display:none;">
-        <span>🧪 <b>SANDBOX DEMO MODE</b> • Test all 10 games risk-free</span>
-        <a href="https://t.me/OrdinalLegacyEventBot" target="_blank" style="color:#38BDF8; font-weight:800; text-decoration:none;">Open in Bot ↗</a>
-    </div>
+    <div id="toast" class="toast"></div>
 
-    <!-- TAB 1: BET ARENA (10 GAMES + STAKING CONTROLS) -->
-    <main id="tab-arena" class="tab-view">
-        <div class="wager-control-card">
-            <div class="section-label" style="margin-bottom:8px;">
-                <span>1. Choose Resource & Mode</span>
-                <span style="color:#F59E0B; font-size:0.7rem;">10% PvP Rake • 1.90x Bot</span>
+    <!-- TAB 1: FREE EARN (IN-APP ADS + 3-AD PACKS + REFERRAL COMMISSIONS) -->
+    <main id="tab-earn" class="container">
+        <div class="card" style="background: linear-gradient(145deg, #27104a, #11162b); border-color: rgba(168, 85, 247, 0.45);">
+            <div class="card-title">
+                <span>🎁 Free Bet Pack (3 Ads = 1 Free Bet!)</span>
+                <span class="pill pill-ok" id="ad-rem-pill">10 / 10 Left</span>
             </div>
-
-            <div class="toggle-row">
-                <button id="res-btn-pearls" class="seg-btn active-pearl" onclick="BetApp.selectResource('pearls')">🔮 PEARLS</button>
-                <button id="res-btn-tickets" class="seg-btn" onclick="BetApp.selectResource('tickets')">🎟 TICKETS</button>
+            <p class="muted">
+                Watch <b>3 sponsored ads (~30s each)</b> right here in the Mini-App to unlock <b>+100 🔮 Pearls</b> or <b>+50 🎟 Tickets</b>! Available every <b>1 hour</b> (up to <b>10 packs/day</b>).
+            </p>
+            <div class="steps-row" id="ad-steps-row">
+                <div class="step-box active" id="step-1">Ad 1 / 3</div>
+                <div class="step-box" id="step-2">Ad 2 / 3</div>
+                <div class="step-box" id="step-3">Ad 3 / 3 🎁</div>
             </div>
-
-            <div class="toggle-row">
-                <button id="mode-btn-bot" class="seg-btn active-bot" onclick="BetApp.selectMode('bot')">🤖 vs House Bot (1.90x)</button>
-                <button id="mode-btn-pvp" class="seg-btn" onclick="BetApp.selectMode('pvp')">⚔️ vs Player (1.80x)</button>
-            </div>
-
-            <div class="stake-presets">
-                <button class="preset-pill" data-val="50" onclick="BetApp.setStake(50)">50</button>
-                <button class="preset-pill active" data-val="100" onclick="BetApp.setStake(100)">100</button>
-                <button class="preset-pill" data-val="250" onclick="BetApp.setStake(250)">250</button>
-                <button class="preset-pill" data-val="500" onclick="BetApp.setStake(500)">500</button>
-                <button class="preset-pill" data-val="1000" onclick="BetApp.setStake(1000)">1000</button>
-                <button class="preset-pill" data-val="2500" onclick="BetApp.setStake(2500)">2500</button>
-            </div>
-
-            <div class="stake-input-row">
-                <span style="font-size:0.8rem; color:#94A3B8; font-weight:700;">WAGER:</span>
-                <input type="number" id="stake-input" value="100" min="50" step="10" oninput="BetApp.updateWagerPreview()">
-                <button class="preset-pill" style="flex:0; padding:5px 9px;" onclick="BetApp.halfStake()">½x</button>
-                <button class="preset-pill" style="flex:0; padding:5px 9px; background:rgba(245,158,11,0.2); border-color:#F59E0B; color:#FDE68A;" onclick="BetApp.doubleStake()">2x</button>
-                <span class="payout-preview" id="payout-preview-txt">Win: 190 🔮 (1.90x)</span>
+            <div class="progress-track"><div class="progress-fill" id="ad-prog-fill"></div></div>
+            <div class="muted" id="ad-cooldown-txt" style="margin-bottom: 12px;">Ready! Complete 3 ads to claim +100 🔮 or +50 🎟.</div>
+            <div class="grid-2">
+                <button class="btn btn-purple" id="btn-ad-pearls" onclick="EarnApp.watchAdStep('pearls')">🎬 Ad (1/3) → +100 🔮</button>
+                <button class="btn btn-gold" id="btn-ad-tickets" onclick="EarnApp.watchAdStep('tickets')">🎬 Ad (1/3) → +50 🎟</button>
             </div>
         </div>
 
-        <div class="live-feed-bar">
-            <span class="live-dot"></span>
-            <span id="live-feed-text" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                Loading live arena activity...
-            </span>
-        </div>
-
-        <div class="section-label">
-            <span>2. Select Game (10 Wagering Games)</span>
-            <span style="color:#10B981; font-size:0.7rem;">Server Verified</span>
-        </div>
-
-        <div class="games-grid-10" id="games-grid-10">
-            <!-- Dynamically populated 10 game cards -->
-        </div>
-    </main>
-
-    <!-- TAB 2: LIVE PVP DUELS LOBBY -->
-    <main id="tab-duels" class="tab-view" style="display:none;">
-        <div class="section-label">
-            <span>⚔️ Open Player Challenges (1.80x Pot)</span>
-            <button class="btn-secondary" style="padding:4px 8px; font-size:0.7rem;" onclick="BetApp.refreshLobbies()">🔄 Refresh</button>
-        </div>
-        <div id="open-challenges-list">
-            <div style="font-size:0.8rem; color:#64748B;">Loading open PvP challenges...</div>
-        </div>
-
-        <div class="section-label" style="margin-top:16px;">
-            <span>📺 Active Live Duels</span>
-        </div>
-        <div id="active-duels-list">
-            <div style="font-size:0.78rem; color:#64748B;">No live multi-turn duels running right now.</div>
-        </div>
-    </main>
-
-    <!-- TAB 3: VAULT (DEPOSIT TRACKING & PAUSED WITHDRAWAL) -->
-    <main id="tab-vault" class="tab-view" style="display:none;">
-        <div class="panel-card">
-            <div class="section-label" style="margin-bottom:10px;">
-                <span>💰 Your Resource Vault</span>
+        <!-- NATIVE IN-APP SPONSORED TASK AD CARD (ADSGRAM <adsgram-task>) -->
+        <div class="card" id="native-ad-card" style="display:none; border-color: rgba(251, 191, 36, 0.4);">
+            <div class="card-title">
+                <span>📢 Sponsored Task — Instant Bonus</span>
+                <span class="pill pill-warn">IN-APP AD</span>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                <div style="background:#0B1120; border:1px solid rgba(168,85,247,0.35); border-radius:10px; padding:12px;">
-                    <div style="font-size:0.72rem; color:#94A3B8;">Available Pearls</div>
-                    <div style="font-size:1.3rem; font-weight:900; color:#E9D5FF;" id="vault-pearls-bal">0 🔮</div>
-                    <div style="font-size:0.68rem; color:#64748B;" id="vault-pearls-locked">0 locked</div>
+            <p class="muted">Complete the sponsored offer below directly inside the Mini-App:</p>
+            <div id="adsgram-task-mount" class="adsgram-task-slot"></div>
+        </div>
+
+        <!-- VIRAL REFERRAL COMMISSION CARD -->
+        <div class="card" style="background: linear-gradient(145deg, #102a2a, #11162b); border-color: rgba(16, 185, 129, 0.4);">
+            <div class="card-title">
+                <span>👥 Invite Friends — Earn Forever!</span>
+                <span class="pill pill-ok">+10% PASSIVE</span>
+            </div>
+            <p class="muted" style="margin-bottom: 10px;">
+                • Get <b>+50 🔮 Pearls</b> when your friend completes their first 3-ad pack!<br>
+                • Earn <b>10% passive commission</b> (+10 🔮 / +5 🎟) every time they claim an ad pack!
+            </p>
+            <div class="grid-2" style="margin-bottom: 10px;">
+                <div class="stat-box">
+                    <div class="muted">FRIENDS INVITED</div>
+                    <div class="stat-val" style="color:#6ee7b7;" id="ref-count">0</div>
                 </div>
-                <div style="background:#0B1120; border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:12px;">
-                    <div style="font-size:0.72rem; color:#94A3B8;">Available Tickets</div>
-                    <div style="font-size:1.3rem; font-weight:900; color:#FEF08A;" id="vault-tickets-bal">0 🎟</div>
-                    <div style="font-size:0.68rem; color:#64748B;" id="vault-tickets-locked">0 locked</div>
+                <div class="stat-box">
+                    <div class="muted">REFERRAL EARNED</div>
+                    <div class="stat-val" style="color:#fde68a;" id="ref-earned">0 🔮</div>
+                </div>
+            </div>
+            <div class="grid-2">
+                <button class="btn btn-green" onclick="EarnApp.shareRef()">🚀 Share Link</button>
+                <button class="btn btn-ghost" onclick="EarnApp.copyRef()">📋 Copy Link</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                <span>🎰 Play 10 Live Games in Telegram</span>
+                <span class="pill pill-ok">UP TO 4.5x</span>
+            </div>
+            <p class="muted" style="margin-bottom: 12px;">
+                Use your free Pearls &amp; Tickets directly inside <b>@OrdinalLegacyEventBot</b> chat — Coinflip, Dice, 7UP, Dart, Slots, Crash, Mines, Hi-Lo, Wheel &amp; RPS!
+            </p>
+            <a href="https://t.me/OrdinalLegacyEventBot" target="_blank" class="btn btn-ghost">🎮 Open @OrdinalLegacyEventBot &amp; Run /bet</a>
+        </div>
+    </main>
+
+    <!-- TAB 2: VAULT & DEPOSITS -->
+    <main id="tab-vault" class="container" style="display:none;">
+        <div class="card">
+            <div class="card-title"><span>💰 Your Resource Vault</span></div>
+            <div class="grid-2">
+                <div class="stat-box">
+                    <div class="muted">PEARLS</div>
+                    <div class="stat-val" style="color:#e9d5ff;" id="v-pearls">0 🔮</div>
+                </div>
+                <div class="stat-box">
+                    <div class="muted">TICKETS</div>
+                    <div class="stat-val" style="color:#fef08a;" id="v-tickets">0 🎟</div>
                 </div>
             </div>
         </div>
 
-        <!-- Deposit Section -->
-        <div class="panel-card" style="border-color:rgba(16,185,129,0.35);">
-            <div class="section-label" style="color:#34D399; margin-bottom:8px;">
+        <div class="card">
+            <div class="card-title">
                 <span>📥 Deposit Resources</span>
-                <span style="font-size:0.7rem;">ACTIVE</span>
+                <span class="pill pill-ok">MIN 500 🔮 / 250 🎟</span>
             </div>
-            <p style="font-size:0.78rem; color:#CBD5E1; line-height:1.4; margin-bottom:8px;">
-                Transfer <b>🔮 Pearls</b> or <b>🎟 Tickets</b> to our official Deposit Account ID below, then submit your claim to credit your Vault:
+            <p class="muted" style="margin-bottom: 10px;">
+                Send Pearls or Tickets to <b>@OrdinaL_Finance</b> (ID: <code>8687313323</code>), then submit your claim below:
             </p>
-            <div class="copy-box">
-                <div>
-                    <div style="font-size:0.7rem; color:#94A3B8;">Official Deposit Account</div>
-                    <div style="font-weight:800; color:#38BDF8;">8687313323 • @OrdinaL_Finance</div>
-                </div>
-                <button class="btn-secondary" style="padding:5px 10px; font-size:0.72rem;" onclick="BetApp.copyDepositId()">📋 Copy ID</button>
-            </div>
-            <a href="https://t.me/OrdinaL_Finance" target="_blank" style="display:inline-block; margin:8px 0 12px 0; font-size:0.75rem; color:#38BDF8; text-decoration:none; font-weight:700;">
-                📲 Open @OrdinaL_Finance on Telegram ↗
-            </a>
-
-            <select id="dep-resource" class="form-field">
-                <option value="pearls">🔮 Pearls</option>
-                <option value="tickets">🎟 Tickets</option>
+            <select id="dep-res" class="field">
+                <option value="pearls">🔮 Pearls (Min 500)</option>
+                <option value="tickets">🎟 Tickets (Min 250)</option>
             </select>
-            <input type="number" id="dep-amount" class="form-field" placeholder="Amount (Min: 500 Pearls / 250 Tickets)" min="250">
-            <input type="text" id="dep-note" class="form-field" placeholder="Tx Reference / In-Game Sender Username">
-            <button class="btn-green" style="width:100%;" onclick="BetApp.submitDeposit()">📥 SUBMIT DEPOSIT FOR CREDIT</button>
+            <input type="number" id="dep-amt" class="field" placeholder="Amount (e.g. 500)">
+            <input type="text" id="dep-note" class="field" placeholder="Optional proof / note">
+            <button class="btn btn-green" onclick="EarnApp.submitDeposit()">📥 Submit Deposit Claim</button>
         </div>
 
-        <!-- Temporarily Paused Withdrawal Notice -->
-        <div class="paused-banner">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span id="withdraw-status-title" style="font-weight:800; color:#FBBF24; font-size:0.86rem;">⏸️ Withdrawals Temporarily Paused</span>
-                <span id="withdraw-status-badge" style="background:rgba(245,158,11,0.2); color:#FDE68A; font-size:0.65rem; font-weight:800; padding:2px 8px; border-radius:10px;">PAUSED</span>
+        <div class="card">
+            <div class="card-title">
+                <span>⏸️ Withdrawals Status</span>
+                <span class="pill pill-warn">PAUSED (BUG CHECK)</span>
             </div>
-            <p id="withdraw-status-desc" style="font-size:0.76rem; color:#CBD5E1; line-height:1.4; margin-bottom:10px;">
-                Withdrawals are paused temporarily while liquidity pools scale. Deposits and live betting remain active, and all winnings are permanently recorded in your ledger.
+            <p class="muted">
+                Withdrawals are temporarily paused while we finish bug fixes and scale the Arena pool. All winnings, ad rewards, and referral bonuses remain 100% safely saved in your Vault and will unlock once withdrawals open.
             </p>
-            <button id="withdraw-action-btn" class="btn-secondary" style="width:100%; opacity:0.85;" onclick="BetApp.attemptWithdraw()">⏸️ Withdrawals Paused (Info)</button>
         </div>
 
-        <!-- Deposit Claims & Transaction History -->
-        <div class="panel-card">
-            <div class="section-label"><span>🧾 Deposit Claims</span></div>
-            <div id="deposit-history-list">Loading...</div>
-        </div>
-
-        <div class="panel-card">
-            <div class="section-label"><span>📒 Recent Wallet Ledger</span></div>
-            <div id="wallet-ledger-list">Loading...</div>
+        <div class="card">
+            <div class="card-title"><span>📒 Recent Ledger</span></div>
+            <div id="ledger-list" class="muted">Loading...</div>
         </div>
     </main>
 
-    <!-- TAB 4: LEADERBOARDS -->
-    <main id="tab-leaders" class="tab-view" style="display:none;">
-        <div class="panel-card">
-            <div class="section-label"><span>🔮 Top Pearls Winners</span></div>
-            <div id="top-pearls-list">Loading...</div>
+    <!-- TAB 3: LEADERBOARD -->
+    <main id="tab-leaders" class="container" style="display:none;">
+        <div class="card">
+            <div class="card-title"><span>🔮 Top Pearls Winners</span></div>
+            <div id="lb-pearls" class="muted">Loading...</div>
         </div>
-        <div class="panel-card">
-            <div class="section-label"><span>🎟 Top Tickets Winners</span></div>
-            <div id="top-tickets-list">Loading...</div>
+        <div class="card">
+            <div class="card-title"><span>🎟 Top Tickets Winners</span></div>
+            <div id="lb-tickets" class="muted">Loading...</div>
         </div>
     </main>
 
-    <!-- Bottom Navigation -->
     <nav class="bottom-nav">
-        <div class="nav-item active" data-tab="arena" onclick="BetApp.switchTab('arena')">
-            <span class="nav-icon">🎲</span>
-            <span>Bet Arena</span>
-        </div>
-        <div class="nav-item" data-tab="duels" onclick="BetApp.switchTab('duels')">
-            <span class="nav-icon">⚔️</span>
-            <span>Duels <span id="open-duels-badge" style="color:#EF4444;"></span></span>
-        </div>
-        <div class="nav-item" data-tab="vault" onclick="BetApp.switchTab('vault')">
-            <span class="nav-icon">💰</span>
-            <span>Vault</span>
-        </div>
-        <div class="nav-item" data-tab="leaders" onclick="BetApp.switchTab('leaders')">
-            <span class="nav-icon">🏆</span>
-            <span>Winners</span>
-        </div>
+        <div class="nav-item active" data-tab="earn" onclick="EarnApp.switchTab('earn')"><span>🎁</span><span>Free Earn</span></div>
+        <div class="nav-item" data-tab="vault" onclick="EarnApp.switchTab('vault')"><span>💰</span><span>Vault</span></div>
+        <div class="nav-item" data-tab="leaders" onclick="EarnApp.switchTab('leaders')"><span>🏆</span><span>Winners</span></div>
     </nav>
 
-    <!-- Interactive Game Play Modal -->
-    <div id="bet-game-modal" class="modal-backdrop" onclick="BetApp.closeGameModal()">
-        <div class="game-play-box" onclick="event.stopPropagation()">
-            <div class="game-modal-top">
-                <div>
-                    <div id="bgm-title" style="font-weight:900; font-size:1rem; color:#F59E0B;">Game</div>
-                    <div id="bgm-subtitle" style="font-size:0.72rem; color:#94A3B8;">Stake</div>
-                </div>
-                <button class="btn-secondary" style="padding:4px 10px;" onclick="BetApp.closeGameModal()">✕</button>
-            </div>
-            <div id="bgm-guide" style="background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); border-radius:8px; padding:7px 10px; font-size:0.74rem; color:#BAE6FD; margin-bottom:10px;"></div>
-            <div id="bgm-body"></div>
-        </div>
-    </div>
+    <script>
+        const EarnApp = {
+            tg: window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null,
+            tgId: null,
+            botUser: "OrdinalLegacyEventBot",
+            adController: null,
+            monetagLoaded: false,
+            adCfg: {
+                ads_watched_today: 0, daily_limit: 10, remaining_today: 10,
+                cooldown_left: 0, step_cooldown_left: 0, current_step: 0, ads_required: 3,
+                reward_pearls: 100, reward_tickets: 50,
+                adsgram_block_id: "", adsgram_task_block_id: "", adsgram_debug: false,
+                monetag_zone_id: "", monetag_sdk_url: "",
+                ref_count: 0, ref_earned: 0
+            },
+            timer: null,
+            busy: false,
 
-    <!-- Welcome / Guest Demo Modal (Outside Telegram) -->
-    <div id="welcome-modal" class="modal-backdrop" onclick="BetApp.startGuestMode()">
-        <div class="game-play-box" onclick="event.stopPropagation()" style="text-align:center; max-width:370px;">
-            <div style="font-size:3rem; margin-bottom:6px;">🎰</div>
-            <h2 style="color:#F59E0B; font-size:1.2rem; margin-bottom:6px;">ORDINAL BET ARENA</h2>
-            <p style="font-size:0.8rem; color:#94A3B8; margin-bottom:14px; line-height:1.4;">
-                Stake <b>🔮 Pearls</b> & <b>🎟 Tickets</b> across 10 live PvP (<b>1.80x</b>) and House Bot (<b>1.90x</b>) games!
-            </p>
-            <button class="btn-primary" style="margin-bottom:10px;" onclick="BetApp.startGuestMode()">
-                🧪 TRY DEMO WITH SANDBOX CREDITS
-            </button>
-            <a href="https://t.me/OrdinalLegacyEventBot" target="_blank" class="btn-secondary" style="display:block; text-decoration:none;">
-                📲 Open in @OrdinalLegacyEventBot
-            </a>
-        </div>
-    </div>
+            headers() {
+                const h = { "Content-Type": "application/json" };
+                if (this.tg && this.tg.initData) h["Authorization"] = "tma " + this.tg.initData;
+                if (this.tgId) h["X-Telegram-Id"] = String(this.tgId);
+                return h;
+            },
 
-    <script src="/static/js/betting_app.js?v=bet_v1.4"></script>
+            toast(msg) {
+                const el = document.getElementById("toast");
+                el.textContent = msg;
+                el.style.display = "block";
+                clearTimeout(this._tt);
+                this._tt = setTimeout(() => el.style.display = "none", 3600);
+            },
+
+            fmtTime(sec) {
+                const s = Math.max(0, Math.floor(sec));
+                const m = Math.floor(s / 60);
+                const r = s % 60;
+                return m > 0 ? `${m}m ${String(r).padStart(2, "0")}s` : `${r}s`;
+            },
+
+            refLink() {
+                return `https://t.me/${this.botUser}?start=ref_${this.tgId || ""}`;
+            },
+
+            copyRef() {
+                if (!this.tgId) return;
+                navigator.clipboard.writeText(this.refLink()).then(() => this.toast("📋 Referral link copied! Share with friends for +50 🔮 + 10% forever."));
+            },
+
+            shareRef() {
+                if (!this.tgId) return;
+                const txt = encodeURIComponent("🎰 Earn FREE 100 Pearls & 50 Tickets every hour + play 10 live Telegram games in Ordinal Legacy Bet Arena!");
+                const url = encodeURIComponent(this.refLink());
+                window.open(`https://t.me/share/url?url=${url}&text=${txt}`, "_blank");
+            },
+
+            switchTab(tab) {
+                ["earn", "vault", "leaders"].forEach(t => {
+                    document.getElementById("tab-" + t).style.display = (t === tab) ? "block" : "none";
+                });
+                document.querySelectorAll(".nav-item").forEach(el => {
+                    el.classList.toggle("active", el.dataset.tab === tab);
+                });
+                if (tab === "leaders") this.loadLeaderboard();
+            },
+
+            initAdNetworks() {
+                const c = this.adCfg;
+                // 1. Initialize AdsGram Rewarded Video Controller inside the Mini-App
+                if (c.adsgram_block_id && window.Adsgram && !this.adController) {
+                    try {
+                        this.adController = window.Adsgram.init({
+                            blockId: String(c.adsgram_block_id),
+                            debug: Boolean(c.adsgram_debug)
+                        });
+                    } catch (e) {}
+                }
+
+                // 2. Mount Native In-App <adsgram-task> card right inside the Mini-App page
+                if (c.adsgram_task_block_id) {
+                    const card = document.getElementById("native-ad-card");
+                    const mount = document.getElementById("adsgram-task-mount");
+                    if (card && mount && !mount.innerHTML.trim()) {
+                        card.style.display = "block";
+                        const taskEl = document.createElement("adsgram-task");
+                        taskEl.setAttribute("data-block-id", String(c.adsgram_task_block_id));
+                        if (c.adsgram_debug) taskEl.setAttribute("data-debug", "true");
+                        taskEl.addEventListener("reward", () => {
+                            this.toast("🎉 Sponsored task completed!");
+                            this.loadWallet();
+                        });
+                        mount.appendChild(taskEl);
+                    }
+                }
+
+                // 3. Dynamically inject Monetag TMA SDK script if configured
+                if (c.monetag_zone_id && c.monetag_sdk_url && !this.monetagLoaded) {
+                    this.monetagLoaded = true;
+                    const s = document.createElement("script");
+                    s.src = c.monetag_sdk_url;
+                    s.setAttribute("data-zone", String(c.monetag_zone_id));
+                    s.setAttribute("data-sdk", "show_" + String(c.monetag_zone_id));
+                    s.async = true;
+                    s.onload = () => {
+                        const fn = window["show_" + c.monetag_zone_id];
+                        if (typeof fn === "function") {
+                            // Preload rewarded ad + enable gentle In-App Interstitial
+                            try { fn({ type: "preload", ymid: String(this.tgId || "") }); } catch (e) {}
+                        }
+                    };
+                    document.head.appendChild(s);
+                }
+            },
+
+            async init() {
+                if (this.tg) {
+                    this.tg.ready();
+                    this.tg.expand();
+                    if (this.tg.initDataUnsafe && this.tg.initDataUnsafe.user) {
+                        this.tgId = this.tg.initDataUnsafe.user.id;
+                    }
+                }
+                const params = new URLSearchParams(window.location.search);
+                if (!this.tgId && params.get("tg_id")) this.tgId = params.get("tg_id");
+                if (params.get("tab") === "vault") this.switchTab("vault");
+
+                if (!this.tgId) {
+                    document.getElementById("ad-cooldown-txt").textContent = "Open this Mini-App from @OrdinalLegacyEventBot in Telegram to watch ads & earn free Pearls.";
+                    document.getElementById("btn-ad-pearls").disabled = true;
+                    document.getElementById("btn-ad-tickets").disabled = true;
+                    return;
+                }
+                await Promise.all([this.loadWallet(), this.loadAdStatus()]);
+                this.initAdNetworks();
+            },
+
+            async loadWallet() {
+                try {
+                    const r = await fetch("/api/bet/wallet", { headers: this.headers() });
+                    const d = await r.json();
+                    if (!d.wallet) return;
+                    const w = d.wallet;
+                    document.getElementById("hdr-pearls").textContent = "🔮 " + w.pearls_balance;
+                    document.getElementById("hdr-tickets").textContent = "🎟 " + w.tickets_balance;
+                    document.getElementById("v-pearls").textContent = w.pearls_balance + " 🔮";
+                    document.getElementById("v-tickets").textContent = w.tickets_balance + " 🎟";
+                    const list = document.getElementById("ledger-list");
+                    if (w.ledger && w.ledger.length) {
+                        list.innerHTML = w.ledger.slice(0, 12).map(l =>
+                            `<div class="row-item"><span>${l.note || l.tx_type}</span><b style="color:${l.amount >= 0 ? '#34d399' : '#f87171'}">${l.amount >= 0 ? '+' : ''}${l.amount} ${l.resource_type === 'pearls' ? '🔮' : '🎟'}</b></div>`
+                        ).join("");
+                    } else {
+                        list.textContent = "No transactions yet.";
+                    }
+                } catch (e) {}
+            },
+
+            async loadAdStatus() {
+                try {
+                    const r = await fetch("/api/bet/ads/status", { headers: this.headers() });
+                    const d = await r.json();
+                    if (d.success) {
+                        this.adCfg = d;
+                        this.renderAdUI();
+                    }
+                } catch (e) {}
+            },
+
+            renderAdUI() {
+                const c = this.adCfg;
+                const req = c.ads_required || 3;
+                const cur = c.current_step || 0;
+                document.getElementById("ad-rem-pill").textContent = `${c.remaining_today} / ${c.daily_limit} Left`;
+                const pct = Math.min(100, (c.ads_watched_today / Math.max(1, c.daily_limit)) * 100);
+                document.getElementById("ad-prog-fill").style.width = pct + "%";
+
+                for (let i = 1; i <= 3; i++) {
+                    const el = document.getElementById("step-" + i);
+                    el.className = "step-box" + (i <= cur ? " done" : (i === cur + 1 && c.cooldown_left <= 0 && c.remaining_today > 0 ? " active" : ""));
+                    el.textContent = i <= cur ? `Ad ${i}/${req} ✅` : (i === req ? `Ad ${i}/${req} 🎁` : `Ad ${i}/${req}`);
+                }
+
+                document.getElementById("ref-count").textContent = c.ref_count || 0;
+                document.getElementById("ref-earned").textContent = (c.ref_earned || 0) + " 🔮";
+
+                const nextLbl = `(${cur + 1}/${req})`;
+                document.getElementById("btn-ad-pearls").textContent = `🎬 Ad ${nextLbl} → +${c.reward_pearls} 🔮`;
+                document.getElementById("btn-ad-tickets").textContent = `🎬 Ad ${nextLbl} → +${c.reward_tickets} 🎟`;
+
+                const waitSec = Math.max(c.cooldown_left || 0, c.step_cooldown_left || 0);
+                const disabled = this.busy || c.remaining_today <= 0 || waitSec > 0;
+                document.getElementById("btn-ad-pearls").disabled = disabled;
+                document.getElementById("btn-ad-tickets").disabled = disabled;
+
+                const txt = document.getElementById("ad-cooldown-txt");
+                if (c.remaining_today <= 0) {
+                    txt.textContent = "Daily limit reached (10/10 packs)! Come back tomorrow or invite friends for passive Pearls.";
+                } else if ((c.cooldown_left || 0) > 0) {
+                    txt.textContent = `⏳ Next free pack unlocks in ${this.fmtTime(c.cooldown_left)} (1-hour gap).`;
+                } else if ((c.step_cooldown_left || 0) > 0) {
+                    txt.textContent = `⏳ Next ad in pack ready in ${this.fmtTime(c.step_cooldown_left)}...`;
+                } else {
+                    txt.textContent = `Watch Ad ${cur + 1} of ${req} (~30s) inside the Mini-App to unlock +${c.reward_pearls} 🔮 or +${c.reward_tickets} 🎟!`;
+                }
+
+                clearInterval(this.timer);
+                if (waitSec > 0) {
+                    this.timer = setInterval(() => {
+                        if (this.adCfg.cooldown_left > 0) this.adCfg.cooldown_left--;
+                        if (this.adCfg.step_cooldown_left > 0) this.adCfg.step_cooldown_left--;
+                        if ((this.adCfg.cooldown_left || 0) <= 0 && (this.adCfg.step_cooldown_left || 0) <= 0) {
+                            clearInterval(this.timer);
+                        }
+                        this.renderAdUI();
+                    }, 1000);
+                }
+            },
+
+            async showRewardedAdWaterfall() {
+                const c = this.adCfg;
+                this.initAdNetworks();
+
+                // Primary: AdsGram Full-Screen Rewarded Video inside Mini-App
+                if (this.adController) {
+                    try {
+                        await this.adController.show();
+                        return "adsgram";
+                    } catch (err) {
+                        // Fall through to Monetag if configured
+                        if (!c.monetag_zone_id) throw err;
+                    }
+                }
+
+                // Fallback / Secondary: Monetag Rewarded Interstitial inside Mini-App
+                const mFn = c.monetag_zone_id ? window["show_" + c.monetag_zone_id] : null;
+                if (typeof mFn === "function") {
+                    await mFn({ type: "end", ymid: `${this.tgId}_${Date.now()}`, requestVar: "free_bet_pack" });
+                    return "monetag";
+                }
+
+                throw new Error("NO_AD_NETWORK");
+            },
+
+            async watchAdStep(resourceType) {
+                if (this.busy) return;
+                this.busy = true;
+                this.renderAdUI();
+                try {
+                    const provider = await this.showRewardedAdWaterfall();
+                    const r = await fetch("/api/bet/ads/step", {
+                        method: "POST",
+                        headers: this.headers(),
+                        body: JSON.stringify({ resource_type: resourceType, provider })
+                    });
+                    const d = await r.json();
+                    if (!r.ok) {
+                        this.toast("❌ " + (d.detail || "Could not verify ad"));
+                        return;
+                    }
+                    if (d.completed) {
+                        this.toast(`🎉 3/3 Ads Complete! +${d.reward} ${resourceType === 'pearls' ? '🔮 Pearls' : '🎟 Tickets'} credited!`);
+                        await this.loadWallet();
+                    } else {
+                        this.toast(`✅ Ad ${d.step}/${d.required} verified! Watch ${d.required - d.step} more to claim.`);
+                    }
+                    this.adCfg = d.ad_status;
+                } catch (e) {
+                    if (e && e.message === "NO_AD_NETWORK") {
+                        this.toast("⏳ Set ADSGRAM_BLOCK_ID or MONETAG_ZONE_ID + MONETAG_SDK_URL in server env vars to display live ads.");
+                    } else {
+                        this.toast("⚠️ Ad closed early or unavailable right now. Watch the full ad to count!");
+                    }
+                } finally {
+                    this.busy = false;
+                    this.renderAdUI();
+                }
+            },
+
+            async submitDeposit() {
+                const res = document.getElementById("dep-res").value;
+                const amt = parseFloat(document.getElementById("dep-amt").value || "0");
+                const note = document.getElementById("dep-note").value || "";
+                if (!amt || amt <= 0) { this.toast("❌ Enter a valid deposit amount."); return; }
+                const r = await fetch("/api/bet/deposit", {
+                    method: "POST",
+                    headers: this.headers(),
+                    body: JSON.stringify({ resource_type: res, amount: amt, tx_note: note })
+                });
+                const d = await r.json();
+                if (!r.ok) { this.toast("❌ " + (d.detail || "Deposit failed")); return; }
+                this.toast("✅ Deposit claim submitted! Admins notified.");
+                document.getElementById("dep-amt").value = "";
+                document.getElementById("dep-note").value = "";
+                this.loadWallet();
+            },
+
+            async loadLeaderboard() {
+                try {
+                    const r = await fetch("/api/bet/leaderboard");
+                    const d = await r.json();
+                    const render = (arr, icon) => (arr && arr.length)
+                        ? arr.map((x, i) => `<div class="row-item"><span><b>#${i+1}</b> ${x.first_name || x.username || 'Player'}</span><b>${x.total_won} ${icon}</b></div>`).join("")
+                        : "No winners yet.";
+                    document.getElementById("lb-pearls").innerHTML = render(d.top_pearls, "🔮");
+                    document.getElementById("lb-tickets").innerHTML = render(d.top_tickets, "🎟");
+                } catch (e) {}
+            }
+        };
+        EarnApp.init();
+    </script>
 </body>
 </html>

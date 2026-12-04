@@ -62,7 +62,7 @@ class Settings:
             "min_deposit": 500.0,
             "min_bet": 100.0,
             "max_bot_bet": 5000.0,
-            "starter_demo": 1000.0,
+            "starter_demo": 0.0,
         },
         "tickets": {
             "id": "tickets",
@@ -71,10 +71,27 @@ class Settings:
             "min_deposit": 250.0,
             "min_bet": 50.0,
             "max_bot_bet": 2500.0,
-            "starter_demo": 500.0,
+            "starter_demo": 0.0,
         }
     }
     
+    # --- Mini-App Mode & Rewarded Ads Monetization ---
+    MINI_APP_BETTING_ENABLED: bool = os.getenv("MINI_APP_BETTING_ENABLED", "false").lower() in ("1", "true", "yes")
+    ADSGRAM_BLOCK_ID: str = os.getenv("ADSGRAM_BLOCK_ID", "").strip("'\" ")
+    ADSGRAM_TASK_BLOCK_ID: str = os.getenv("ADSGRAM_TASK_BLOCK_ID", "").strip("'\" ")
+    ADSGRAM_DEBUG: bool = os.getenv("ADSGRAM_DEBUG", "false").lower() in ("1", "true", "yes")
+    MONETAG_ZONE_ID: str = os.getenv("MONETAG_ZONE_ID", "").strip("'\" ")
+    MONETAG_SDK_URL: str = os.getenv("MONETAG_SDK_URL", "").strip("'\" ")
+    ADSGRAM_WEBHOOK_SECRET: str = os.getenv("ADSGRAM_WEBHOOK_SECRET", "").strip("'\" ")
+    AD_REWARD_PEARLS: float = float(os.getenv("AD_REWARD_PEARLS", "100"))
+    AD_REWARD_TICKETS: float = float(os.getenv("AD_REWARD_TICKETS", "50"))
+    AD_DAILY_LIMIT: int = int(os.getenv("AD_DAILY_LIMIT", "10"))
+    AD_COOLDOWN_SECONDS: int = int(os.getenv("AD_COOLDOWN_SECONDS", "3600"))
+    ADS_REQUIRED_PER_CLAIM: int = int(os.getenv("ADS_REQUIRED_PER_CLAIM", "3"))
+    AD_MIN_STEP_SECONDS: int = int(os.getenv("AD_MIN_STEP_SECONDS", "25"))
+    AD_REFERRAL_COMMISSION_RATE: float = float(os.getenv("AD_REFERRAL_COMMISSION_RATE", "0.10"))
+    AD_REFERRAL_FIRST_BONUS: float = float(os.getenv("AD_REFERRAL_FIRST_BONUS", "50"))
+
     TIER_THRESHOLDS = {
         0: 0,
         1: 500,
