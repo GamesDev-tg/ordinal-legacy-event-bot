@@ -2369,7 +2369,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(chat_id, dep_msg, {"inline_keyboard": [[d_btn]]})
         return
 
-    elif text == "/withdraw":
+    elif text == "/withdraw" or text.startswith("/withdraw "):
         from app.database import is_withdrawals_paused
         if is_withdrawals_paused():
             await send_telegram_message(
