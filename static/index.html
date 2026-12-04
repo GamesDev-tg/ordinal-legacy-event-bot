@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Ordinal Legacy — Free Earn &amp; Vault Hub</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://ad.gigapub.tech/script?id=9500" async></script>
     <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
     <style>
         :root {
@@ -450,8 +451,17 @@
                 // Fallback / Secondary: Monetag Rewarded Interstitial inside Mini-App
                 const mFn = c.monetag_zone_id ? window["show_" + c.monetag_zone_id] : null;
                 if (typeof mFn === "function") {
-                    await mFn({ type: "end", ymid: `${this.tgId}_${Date.now()}`, requestVar: "free_bet_pack" });
-                    return "monetag";
+                    try {
+                        await mFn({ type: "end", ymid: `${this.tgId}_${Date.now()}`, requestVar: "free_bet_pack" });
+                        return "monetag";
+                    } catch (err) {
+                        if (typeof window.showGiga !== "function") throw err;
+                    }
+                }
+                // Tertiary Fallback: Giga.Pub Rewarded Ad (id=9500)
+                if (typeof window.showGiga === "function") {
+                    await window.showGiga();
+                    return "gigapub";
                 }
 
                 throw new Error("NO_AD_NETWORK");
