@@ -25,7 +25,7 @@ TRANSFER_RE = re.compile(
 )
 
 
-def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> bool:
+def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str, chat_id: int = 0) -> bool:
     res_type = "pearls" if resource.lower().startswith("pearl") else "tickets"
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
@@ -78,15 +78,13 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str) -> 
             send_bot_log_sync(f"🏦 <b>[AUTO DEPOSIT]</b> <b>{amount:g} {icon}</b> credited to <code>{uid}</code> ({clean_name}) | Bal: <b>{new_bal:g} {icon}</b>")
             bot_token = os.environ.get("BOT_TOKEN", "").strip()
             if bot_token:
-                httpx.post(
-                    f"https://api.telegram.org/bot{bot_token}/sendMessage",
-                    json={
-                        "chat_id": uid,
-                        "text": f"✅ <b>Deposit Credited!</b>\n• Amount: <b>+{amount:g} {icon}</b>\n• 💰 New Vault Balance: <b>{new_bal:g} {icon}</b>",
-                        "parse_mode": "HTML",
-                    },
-                    timeout=5.0,
-                )
+                msg_text = f"✅ <b>Deposit Credited!</b>\n• Player: <b>{clean_name}</b>\n• Amount: <b>+{amount:g} {icon}</b>\n• 💰 New Vault Balance: <b>{new_bal:g} {icon}</b>"
+                for target_chat in ({uid, chat_id} if chat_id else {uid}):
+                    httpx.post(
+                        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                        json={"chat_id": target_chat, "text": msg_text, "parse_mode": "HTML"},
+                        timeout=5.0,
+                    )
         except Exception as e:
             log.warning("Log/DM notify failed: %s", e)
         return True
@@ -128,7 +126,7 @@ async def main():
         if amount <= 0:
             return
         tx_id = f"ub_{event.chat_id}_{event.id}"
-        _credit_user(m.group("sender"), amount, m.group("resource"), tx_id)
+        _credit_user(m.group("sender"), amount, m.group("resource"), tx_id, event.chat_id)
 
     await client.run_until_disconnected()
 
