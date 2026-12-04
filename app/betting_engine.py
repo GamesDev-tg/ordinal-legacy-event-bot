@@ -4,11 +4,13 @@ import uuid
 import time
 import random
 import secrets
+import hashlib
 import datetime
 from typing import Dict, Any, List, Optional, Tuple
 from fastapi import HTTPException
 from app.config import settings
 from app.database import get_db_connection, is_postgres, is_withdrawals_paused, get_system_setting
+from app.transparency import check_player_limits
 
 # ---------------------------------------------------------------------------
 # 10 Betting Mini-Games Catalog
@@ -172,6 +174,8 @@ BETTING_GAMES = {
     }
 }
 
+_SECURE_RNG = secrets.SystemRandom()
+
 def _fmt_amt(val: float) -> float:
     return round(float(val or 0.0), 2)
 
@@ -291,126 +295,148 @@ def _lock_user_stake(conn, telegram_id: int, resource_type: str, stake: float, r
     bal_col = f"{resource_type}_balance"
     lock_col = f"{resource_type}_locked"
     wag_col = f"total_{resource_type}_wagered"
-    w = ensure_wallet(conn, telegram_id)
-    avail = float(w[bal_col] or 0.0)
-    if avail < stake:
+    ensure_wallet(conn, telegram_id)
+    stake = _fmt_amt(stake)
+    check_player_limits(conn, telegram_id, resource_type, stake)   # player's own limits / self-exclusion
+
+    # Atomic check-and-deduct: the WHERE clause makes double-spend impossible,
+    # even if two requests arrive at the same moment.
+    cur = conn.execute(
+        f"UPDATE resource_wallets SET {bal_col} = {bal_col} - ?, {lock_col} = {lock_col} + ?, "
+        f"{wag_col} = {wag_col} + ?, updated_at = CURRENT_TIMESTAMP "
+        f"WHERE telegram_id = ? AND {bal_col} >= ?",
+        (stake, stake, stake, telegram_id, stake)
+    )
+    if cur.rowcount != 1:
         icon = settings.SUPPORTED_RESOURCES[resource_type]["icon"]
         name = settings.SUPPORTED_RESOURCES[resource_type]["name"]
+        row = conn.execute(f"SELECT {bal_col} AS b FROM resource_wallets WHERE telegram_id = ?", (telegram_id,)).fetchone()
+        avail = float(row["b"] or 0.0) if row else 0.0
         raise HTTPException(status_code=400, detail=f"Insufficient {icon} {name}! Available: {_fmt_amt(avail)}, Needed: {_fmt_amt(stake)}. Deposit via {settings.DEPOSIT_ACCOUNT_USERNAME} ({settings.DEPOSIT_ACCOUNT_ID}).")
 
-    new_bal = _fmt_amt(avail - stake)
-    new_lock = _fmt_amt(float(w[lock_col] or 0.0) + stake)
-    new_wag = _fmt_amt(float(w[wag_col] or 0.0) + stake)
-
-    conn.execute(
-        f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {wag_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-        (new_bal, new_lock, new_wag, telegram_id)
-    )
+    row = conn.execute(f"SELECT {bal_col} AS b FROM resource_wallets WHERE telegram_id = ?", (telegram_id,)).fetchone()
+    new_bal = _fmt_amt(float(row["b"] or 0.0))
     conn.execute(
         '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
            VALUES (?, ?, 'bet_lock', ?, ?, ?, ?)''',
-        (telegram_id, resource_type, -_fmt_amt(stake), new_bal, ref_id, note)
+        (telegram_id, resource_type, -stake, new_bal, ref_id, note)
     )
 
+def _claim_match(conn, match_id: str, from_status: str, to_status: str) -> bool:
+    """Atomically move a match between states. Only ONE caller can win the claim,
+    which makes double payouts / double refunds impossible."""
+    cur = conn.execute(
+        "UPDATE bet_matches SET status = ? WHERE id = ? AND status = ?",
+        (to_status, match_id, from_status)
+    )
+    return cur.rowcount == 1
+
+def _unlock_sql(lock_col: str) -> str:
+    # portable "max(0, locked - stake)" for SQLite and PostgreSQL
+    return f"CASE WHEN {lock_col} >= ? THEN {lock_col} - ? ELSE 0 END"
+
+def _wallet_bal(conn, telegram_id: int, bal_col: str) -> float:
+    row = conn.execute(f"SELECT {bal_col} AS b FROM resource_wallets WHERE telegram_id = ?", (telegram_id,)).fetchone()
+    return _fmt_amt(float(row["b"] or 0.0)) if row else 0.0
+
 def _release_and_settle_pvp(conn, match_row: dict, winner_id: int):
-    """Settles a PvP match. winner_id == 0 means tie/draw refund (minus 10% rake or full refund)."""
+    """Settles a PvP match exactly once. winner_id == 0 means draw (full refund)."""
     resource_type = match_row["resource_type"]
-    stake = float(match_row["stake"])
+    stake = _fmt_amt(float(match_row["stake"]))
     p1_id = match_row["p1_id"]
     p2_id = match_row["p2_id"]
     match_id = match_row["id"]
+
+    if not _claim_match(conn, match_id, "active", "finished"):
+        raise HTTPException(status_code=409, detail="This match was already settled.")
 
     bal_col = f"{resource_type}_balance"
     lock_col = f"{resource_type}_locked"
     won_col = f"total_{resource_type}_won"
     res_col = f"{resource_type}_reserve"
     rake_col = f"{resource_type}_rake_earned"
+    unlock = _unlock_sql(lock_col)
 
     total_pot = _fmt_amt(stake * 2.0)
     if winner_id in (p1_id, p2_id):
-        payout = _fmt_amt(stake * settings.PVP_WIN_MULTIPLIER) # 1.80x
-        house_fee = _fmt_amt(total_pot - payout)               # 0.20x (10% of pot)
+        payout = _fmt_amt(stake * settings.PVP_WIN_MULTIPLIER)  # 1.80x
+        house_fee = _fmt_amt(total_pot - payout)                # 10% of pot
         loser_id = p2_id if winner_id == p1_id else p1_id
 
-        # Unlock loser stake
-        lw = ensure_wallet(conn, loser_id)
+        ensure_wallet(conn, loser_id)
         conn.execute(
-            f"UPDATE resource_wallets SET {lock_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-            (max(0.0, _fmt_amt(float(lw[lock_col] or 0.0) - stake)), loser_id)
+            f"UPDATE resource_wallets SET {lock_col} = {unlock}, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+            (stake, stake, loser_id)
         )
         conn.execute(
             '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                VALUES (?, ?, 'bet_loss', 0, ?, ?, ?)''',
-            (loser_id, resource_type, _fmt_amt(lw[bal_col]), match_id, f"Lost PvP {match_row['game_type']}")
+            (loser_id, resource_type, _wallet_bal(conn, loser_id, bal_col), match_id, f"Lost PvP {match_row['game_type']}")
         )
 
-        # Unlock & credit winner 1.80x
-        ww = ensure_wallet(conn, winner_id)
-        new_w_lock = max(0.0, _fmt_amt(float(ww[lock_col] or 0.0) - stake))
-        new_w_bal = _fmt_amt(float(ww[bal_col] or 0.0) + payout)
-        new_w_won = _fmt_amt(float(ww[won_col] or 0.0) + max(0.0, payout - stake))
+        ensure_wallet(conn, winner_id)
         conn.execute(
-            f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {won_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-            (new_w_bal, new_w_lock, new_w_won, winner_id)
+            f"UPDATE resource_wallets SET {bal_col} = {bal_col} + ?, {lock_col} = {unlock}, "
+            f"{won_col} = {won_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+            (payout, stake, stake, max(0.0, _fmt_amt(payout - stake)), winner_id)
         )
         conn.execute(
             '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                VALUES (?, ?, 'bet_win_pvp', ?, ?, ?, ?)''',
-            (winner_id, resource_type, payout, new_w_bal, match_id, f"Won PvP {match_row['game_type']} (1.80x)")
+            (winner_id, resource_type, payout, _wallet_bal(conn, winner_id, bal_col), match_id, f"Won PvP {match_row['game_type']} (1.80x)")
         )
 
-        # Credit House Treasury ONLY for non-demo players so real treasury stays pure
         if not is_demo_account(winner_id) and not is_demo_account(loser_id):
             conn.execute(
                 f"UPDATE house_treasury SET {res_col} = {res_col} + ?, {rake_col} = {rake_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
                 (house_fee, house_fee)
             )
     else:
-        # Draw/Tie: refund 100% of stake to both players
         payout = stake
         house_fee = 0.0
         for pid in (p1_id, p2_id):
             if pid and pid > 0:
-                pw = ensure_wallet(conn, pid)
-                new_lock = max(0.0, _fmt_amt(float(pw[lock_col] or 0.0) - stake))
-                new_bal = _fmt_amt(float(pw[bal_col] or 0.0) + stake)
+                ensure_wallet(conn, pid)
                 conn.execute(
-                    f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-                    (new_bal, new_lock, pid)
+                    f"UPDATE resource_wallets SET {bal_col} = {bal_col} + ?, {lock_col} = {unlock}, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                    (stake, stake, stake, pid)
                 )
                 conn.execute(
                     '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                        VALUES (?, ?, 'bet_refund', ?, ?, ?, ?)''',
-                    (pid, resource_type, stake, new_bal, match_id, f"Draw refund {match_row['game_type']}")
+                    (pid, resource_type, stake, _wallet_bal(conn, pid, bal_col), match_id, f"Draw refund {match_row['game_type']}")
                 )
 
     conn.execute(
-        '''UPDATE bet_matches SET status = 'finished', winner_id = ?, payout_amount = ?, house_fee = ?, finished_at = CURRENT_TIMESTAMP
+        '''UPDATE bet_matches SET winner_id = ?, payout_amount = ?, house_fee = ?, finished_at = CURRENT_TIMESTAMP
            WHERE id = ?''',
         (winner_id, payout, house_fee, match_id)
     )
     return payout, house_fee
 
 def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, stake: float, payout_multiplier: float, game_type: str):
-    """Settles a Bot match. payout_multiplier=0.0 means loss, up to 1.90x means win."""
+    """Settles a Bot match exactly once. payout_multiplier=0.0 means loss."""
+    if not _claim_match(conn, match_id, "active", "finished"):
+        raise HTTPException(status_code=409, detail="This bet was already settled.")
+
     bal_col = f"{resource_type}_balance"
     lock_col = f"{resource_type}_locked"
     won_col = f"total_{resource_type}_won"
     res_col = f"{resource_type}_reserve"
     bot_col = f"{resource_type}_bot_net"
 
-    pw = ensure_wallet(conn, player_id)
-    new_lock = max(0.0, _fmt_amt(float(pw[lock_col] or 0.0) - stake))
+    stake = _fmt_amt(stake)
+    ensure_wallet(conn, player_id)
     payout = _fmt_amt(stake * payout_multiplier)
-    net_house_delta = _fmt_amt(stake - payout) # positive if player lost or <1x, negative if player won >1x
-
-    new_bal = _fmt_amt(float(pw[bal_col] or 0.0) + payout)
-    new_won = _fmt_amt(float(pw[won_col] or 0.0) + ((payout - stake) if payout > stake else 0.0))
+    net_house_delta = _fmt_amt(stake - payout)
+    won_inc = _fmt_amt(payout - stake) if payout > stake else 0.0
 
     conn.execute(
-        f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, {won_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-        (new_bal, new_lock, new_won, player_id)
+        f"UPDATE resource_wallets SET {bal_col} = {bal_col} + ?, {lock_col} = {_unlock_sql(lock_col)}, "
+        f"{won_col} = {won_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+        (payout, stake, stake, won_inc, player_id)
     )
+    new_bal = _wallet_bal(conn, player_id, bal_col)
 
     tx_type = "bet_win_bot" if payout > stake else ("bet_partial_bot" if payout > 0 else "bet_loss_bot")
     conn.execute(
@@ -419,7 +445,6 @@ def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, s
         (player_id, resource_type, tx_type, payout, new_bal, match_id, f"Bot {game_type} ({payout_multiplier}x)")
     )
 
-    # Record net house profit/loss for real (non-demo) users
     if not is_demo_account(player_id):
         conn.execute(
             f"UPDATE house_treasury SET {res_col} = {res_col} + ?, {bot_col} = {bot_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
@@ -428,8 +453,7 @@ def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, s
 
     winner_id = player_id if payout > stake else (-99 if payout == 0 else 0)
     conn.execute(
-        '''UPDATE bet_matches SET status = 'finished', winner_id = ?, payout_amount = ?, house_fee = ?, finished_at = CURRENT_TIMESTAMP
-           WHERE id = ?''',
+        "UPDATE bet_matches SET winner_id = ?, payout_amount = ?, house_fee = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?",
         (winner_id, payout, max(0.0, net_house_delta), match_id)
     )
     return payout, new_bal
@@ -504,6 +528,12 @@ def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Di
             res_type = req["resource_type"]
             amt = _fmt_amt(req["amount"])
 
+            claim = conn.execute(
+                "UPDATE deposit_requests SET status = ? WHERE id = ? AND status = 'pending'",
+                ("credited" if approve else "rejected", deposit_id)
+            )
+            if claim.rowcount != 1:
+                raise HTTPException(status_code=409, detail=f"Deposit {deposit_id} was just processed by another admin.")
             if not approve:
                 conn.execute(
                     "UPDATE deposit_requests SET status = 'rejected', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -511,16 +541,14 @@ def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Di
                 )
                 return {"success": True, "deposit_id": deposit_id, "status": "rejected", "telegram_id": target_uid, "resource_type": res_type, "amount": amt}
 
-            w = ensure_wallet(conn, target_uid)
+            ensure_wallet(conn, target_uid)
             bal_col = f"{res_type}_balance"
             dep_col = f"total_{res_type}_deposited"
-            new_bal = _fmt_amt(float(w[bal_col] or 0.0) + amt)
-            new_dep = _fmt_amt(float(w[dep_col] or 0.0) + amt)
-
             conn.execute(
-                f"UPDATE resource_wallets SET {bal_col} = ?, {dep_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-                (new_bal, new_dep, target_uid)
+                f"UPDATE resource_wallets SET {bal_col} = {bal_col} + ?, {dep_col} = {dep_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                (amt, amt, target_uid)
             )
+            new_bal = _wallet_bal(conn, target_uid, bal_col)
             conn.execute(
                 '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                    VALUES (?, ?, 'deposit', ?, ?, ?, ?)''',
@@ -604,10 +632,19 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
     if game_type not in ("coinflip", "dice", "7up", "dart", "slots", "wheel", "crash", "rps", "roulette", "towers"):
         raise HTTPException(status_code=400, detail="Game uses interactive multi-step session.")
 
-    match_id = "BET-" + str(uuid.uuid4())[:10].upper()
+    payload = payload or {}
+    rid = str(payload.get("request_id") or "").strip()[:64]
+    if rid:
+        # Same request_id from the same player always maps to the same match id,
+        # so a retry/double-tap hits the PRIMARY KEY and is rejected instead of charged twice.
+        match_id = "BET-" + hashlib.sha256(f"{player_id}:{rid}".encode()).hexdigest()[:12].upper()
+    else:
+        match_id = "BET-" + str(uuid.uuid4())[:10].upper()
     conn = get_db_connection()
     try:
         with conn:
+            if rid and conn.execute("SELECT 1 FROM bet_matches WHERE id = ?", (match_id,)).fetchone():
+                raise HTTPException(status_code=409, detail="This bet was already placed. Check your bet history.")
             u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (player_id,)).fetchone()
             pname = u["first_name"] if u and u["first_name"] else f"Player_{player_id}"
             _check_bot_bet_cap(conn, player_id, resource_type, stake)
@@ -814,7 +851,7 @@ def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, 
             state = {}
             if game_type == "mines":
                 # 25 tiles, 6 hidden mines -> cashout multipliers: 1 hit = 1.2x, 2 = 1.5x, 3 = 1.9x
-                mine_positions = random.sample(range(25), 6)
+                mine_positions = _SECURE_RNG.sample(range(25), 6)
                 state = {"mines": mine_positions, "revealed": [], "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.20, 1.50, 1.90]}
             elif game_type == "hilo":
                 card = secrets.randbelow(13) + 1
@@ -1111,22 +1148,23 @@ def cancel_pvp_wager(user_id: int, match_id: str) -> Dict[str, Any]:
             if row["p1_id"] != user_id:
                 raise HTTPException(status_code=403, detail="Only creator can cancel.")
             res_type = row["resource_type"]
-            stake = float(row["stake"])
+            stake = _fmt_amt(float(row["stake"]))
             bal_col = f"{res_type}_balance"
             lock_col = f"{res_type}_locked"
-            w = ensure_wallet(conn, user_id)
-            new_lock = max(0.0, _fmt_amt(float(w[lock_col] or 0.0) - stake))
-            new_bal = _fmt_amt(float(w[bal_col] or 0.0) + stake)
+            if not _claim_match(conn, match_id, "waiting", "cancelled"):
+                raise HTTPException(status_code=409, detail="Challenge was already joined or cancelled.")
+            ensure_wallet(conn, user_id)
             conn.execute(
-                f"UPDATE resource_wallets SET {bal_col} = ?, {lock_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-                (new_bal, new_lock, user_id)
+                f"UPDATE resource_wallets SET {bal_col} = {bal_col} + ?, {lock_col} = {_unlock_sql(lock_col)}, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                (stake, stake, stake, user_id)
             )
+            new_bal = _wallet_bal(conn, user_id, bal_col)
             conn.execute(
                 '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                    VALUES (?, ?, 'bet_cancel_refund', ?, ?, ?, 'Cancelled open PvP duel')''',
                 (user_id, res_type, stake, new_bal, match_id)
             )
-            conn.execute("UPDATE bet_matches SET status = 'cancelled', finished_at = CURRENT_TIMESTAMP WHERE id = ?", (match_id,))
+            conn.execute("UPDATE bet_matches SET finished_at = CURRENT_TIMESTAMP WHERE id = ?", (match_id,))
             return {"success": True, "refunded": stake, "new_balance": new_bal}
     finally:
         conn.close()
@@ -1151,8 +1189,10 @@ def join_pvp_wager(p2_id: int, match_id: str, p2_payload: Dict[str, Any] = None)
             u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (p2_id,)).fetchone()
             p2_name = u["first_name"] if u and u["first_name"] else f"Player_{p2_id}"
 
+            if not _claim_match(conn, match_id, "waiting", "active"):
+                raise HTTPException(status_code=409, detail="Someone else just joined this match.")
             _lock_user_stake(conn, p2_id, res_type, stake, match_id, f"Joined PvP {game_type}")
-            conn.execute("UPDATE bet_matches SET p2_id = ?, p2_name = ?, status = 'active' WHERE id = ?", (p2_id, p2_name, match_id))
+            conn.execute("UPDATE bet_matches SET p2_id = ?, p2_name = ? WHERE id = ?", (p2_id, p2_name, match_id))
             updated = dict(conn.execute("SELECT * FROM bet_matches WHERE id = ?", (match_id,)).fetchone())
             state = json.loads(updated["state_json"] or "{}")
 
@@ -1268,7 +1308,7 @@ def _resolve_instant_pvp(game_type: str, p1_id: int, p2_id: int, state: dict, p2
 
     elif game_type == "mines":
         # Both pick a tile 0..24; whoever avoids more mines in 3 quick auto-picks vs hidden mines
-        mines = set(random.sample(range(25), 5))
+        mines = set(_SECURE_RNG.sample(range(25), 5))
         t1 = int(p1_choice.get("tile", secrets.randbelow(25))) % 25
         t2 = int(p2_payload.get("tile", secrets.randbelow(25))) % 25
         hit1 = t1 in mines
@@ -1755,15 +1795,19 @@ def transfer_player_tip(sender_id: int, recipient_id: int, resource_type: str, a
             ru = conn.execute("SELECT telegram_id FROM users WHERE telegram_id = ?", (recipient_id,)).fetchone()
             if not ru:
                 raise HTTPException(status_code=404, detail="Recipient must /start the bot first before receiving tips.")
-            sw = ensure_wallet(conn, sender_id)
-            rw = ensure_wallet(conn, recipient_id)
-            s_bal = float(sw.get(col, 0.0) or 0.0)
-            if s_bal < amt:
-                raise HTTPException(status_code=400, detail=f"Insufficient {resource_type} balance ({s_bal:g}).")
-            new_s = _fmt_amt(s_bal - amt)
-            new_r = _fmt_amt(float(rw.get(col, 0.0) or 0.0) + amt)
-            conn.execute(f"UPDATE resource_wallets SET {col} = ? WHERE telegram_id = ?", (new_s, sender_id))
-            conn.execute(f"UPDATE resource_wallets SET {col} = ? WHERE telegram_id = ?", (new_r, recipient_id))
+            ensure_wallet(conn, sender_id)
+            ensure_wallet(conn, recipient_id)
+            # Atomic debit: only succeeds if the sender really has the funds right now,
+            # so two simultaneous tips can never create free money.
+            debit = conn.execute(
+                f"UPDATE resource_wallets SET {col} = {col} - ? WHERE telegram_id = ? AND {col} >= ?",
+                (amt, sender_id, amt)
+            )
+            if debit.rowcount != 1:
+                raise HTTPException(status_code=400, detail=f"Insufficient {resource_type} balance.")
+            conn.execute(f"UPDATE resource_wallets SET {col} = {col} + ? WHERE telegram_id = ?", (amt, recipient_id))
+            new_s = _wallet_bal(conn, sender_id, col)
+            new_r = _wallet_bal(conn, recipient_id, col)
             conn.execute(
                 """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                    VALUES (?, ?, 'tip_out', ?, ?, ?, ?)""",

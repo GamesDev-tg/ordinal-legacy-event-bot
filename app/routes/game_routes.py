@@ -10,11 +10,13 @@ router = APIRouter(prefix="/api/game", tags=["Mini-Games"])
 
 def extract_telegram_id(authorization: Optional[str], x_telegram_id: Optional[str]) -> int:
     user_id = None
-    if x_telegram_id and x_telegram_id.isdigit():
-        user_id = int(x_telegram_id)
-    elif authorization and isinstance(authorization, str):
+    from app.auth import dev_auth_allowed
+    if authorization and isinstance(authorization, str):
+        # Signed Telegram initData decides who you are. A bare header is never trusted.
         data = verify_telegram_init_data(authorization)
         user_id = data.get("user", {}).get("id")
+    elif x_telegram_id and x_telegram_id.isdigit() and dev_auth_allowed():
+        user_id = int(x_telegram_id)
     
     if not user_id or user_id <= 0:
         raise HTTPException(status_code=401, detail="Unauthorized: Valid Telegram User ID required.")

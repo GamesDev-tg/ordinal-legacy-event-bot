@@ -6,6 +6,13 @@ from typing import Dict, Any
 from fastapi import HTTPException
 from app.config import settings
 
+import os, time
+
+def dev_auth_allowed() -> bool:
+    """Unsigned dev/guest logins are allowed ONLY with a mock/empty bot token or ALLOW_DEV_AUTH=1."""
+    tok = (settings.BOT_TOKEN or "").lower()
+    return (not tok) or ("mock" in tok) or tok == "test" or os.getenv("ALLOW_DEV_AUTH", "") == "1"
+
 def verify_telegram_widget_data(data: Dict[str, Any]) -> Dict[str, Any]:
     """
     Verifies authentication payload received from the official Telegram Login Widget.
@@ -18,7 +25,7 @@ def verify_telegram_widget_data(data: Dict[str, Any]) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="Missing user ID in widget data")
 
     tok = (settings.BOT_TOKEN or "").lower()
-    if "mock" in tok or tok == "test" or str(data.get("id", "")).startswith("dev_"):
+    if dev_auth_allowed() and ("mock" in tok or tok == "test" or str(data.get("id", "")).startswith("dev_")):
         return data
 
     if "hash" not in data:
@@ -61,6 +68,8 @@ def verify_telegram_init_data(init_data: str) -> Dict[str, Any]:
         except Exception:
             pass
 
+    if (init_data.startswith("dev_user_") or init_data.isdigit()) and not dev_auth_allowed():
+        raise HTTPException(status_code=401, detail="Unsigned login is disabled. Open the app from Telegram.")
     if init_data.startswith("dev_user_") or init_data.isdigit():
         uid = int(init_data.replace("dev_user_", ""))
         try:
@@ -99,6 +108,12 @@ def verify_telegram_init_data(init_data: str) -> Dict[str, Any]:
         
         if not hmac.compare_digest(computed_hash, received_hash):
             raise HTTPException(status_code=403, detail="Invalid HMAC-SHA256 signature on init_data")
+        # Reject stale logins so a leaked initData cannot be replayed forever.
+        try:
+            if time.time() - int(parsed_data.get("auth_date", "0")) > 86400:
+                raise HTTPException(status_code=401, detail="Login expired. Reopen the app from Telegram.")
+        except ValueError:
+            raise HTTPException(status_code=401, detail="Invalid auth_date in init_data")
         
         if "user" in parsed_data and isinstance(parsed_data["user"], str):
             try:

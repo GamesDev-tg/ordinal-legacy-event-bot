@@ -43,6 +43,7 @@ class BotInstantPlayRequest(BaseModel):
     resource_type: str
     stake: float = Field(..., gt=0)
     payload: Dict[str, Any] = {}
+    request_id: Optional[str] = None
 
 class BotStartRequest(BaseModel):
     game_type: str
@@ -171,7 +172,13 @@ def api_bot_instant_play(
 ):
     _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
-    res = play_instant_bot_bet(uid, req.game_type, req.resource_type, req.stake, req.payload)
+    # SECURITY: web clients must never choose the outcome. Only the Telegram bot
+    # (which passes Telegram's own dice value) may use forced_* keys.
+    safe_payload = {k: v for k, v in (req.payload or {}).items()
+                    if not str(k).lower().startswith("forced_")}
+    if req.request_id:
+        safe_payload["request_id"] = req.request_id
+    res = play_instant_bot_bet(uid, req.game_type, req.resource_type, req.stake, safe_payload)
     try:
         from app.bot import send_bot_log_sync
         icon = settings.SUPPORTED_RESOURCES[req.resource_type]["icon"]
@@ -324,7 +331,9 @@ def api_ads_claim(
 @router.get("/ads/adsgram-callback")
 def api_adsgram_s2s_callback(userid: int, resource: str = "pearls", secret: str = ""):
     """Server-to-Server (S2S) reward webhook for Adsgram rewarded ads."""
-    if settings.ADSGRAM_WEBHOOK_SECRET and secret != settings.ADSGRAM_WEBHOOK_SECRET:
+    import hmac as _hmac
+    # Fail closed: if no secret is configured, the webhook is disabled (not open to everyone).
+    if not settings.ADSGRAM_WEBHOOK_SECRET or not _hmac.compare_digest(secret.encode(), settings.ADSGRAM_WEBHOOK_SECRET.encode()):
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
     from app.betting_engine import claim_ad_reward
     return claim_ad_reward(int(userid), resource, provider="adsgram_s2s")
@@ -339,3 +348,33 @@ def api_ads_step(
     uid = extract_telegram_id(authorization, x_telegram_id)
     from app.betting_engine import record_ad_step
     return record_ad_step(uid, req.resource_type, req.provider)
+
+
+# ---------------- Fairness, history and player limits ----------------
+class LimitsRequest(BaseModel):
+    resource_type: str
+    daily_loss: Optional[float] = None
+    exclude_days: Optional[int] = None
+
+@router.get("/odds")
+def api_odds():
+    from app.transparency import get_odds_table
+    return get_odds_table()
+
+@router.get("/history")
+def api_history(limit: int = 30, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.transparency import get_bet_history
+    return get_bet_history(uid, limit)
+
+@router.get("/limits")
+def api_get_limits(authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.transparency import get_player_limits
+    return get_player_limits(uid)
+
+@router.post("/limits")
+def api_set_limits(req: LimitsRequest, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.transparency import set_player_limits
+    return set_player_limits(uid, req.resource_type, req.daily_loss, req.exclude_days)
