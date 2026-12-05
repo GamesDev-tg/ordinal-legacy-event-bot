@@ -8,7 +8,12 @@ from PIL import Image, ImageDraw, ImageFont
 # 2x Supersampling for crisp PNG cards
 SS = 2
 
+import os as _os
+_BUNDLED_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "static", "fonts")
+# Bundled fonts come first so banners look the same on Vercel/Docker/Railway, where system fonts are missing.
+
 _FONT_CANDIDATES_BOLD = [
+    _os.path.join(_BUNDLED_DIR, "LiberationSans-Bold.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
@@ -16,6 +21,7 @@ _FONT_CANDIDATES_BOLD = [
     "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
 ]
 _FONT_CANDIDATES_REG = [
+    _os.path.join(_BUNDLED_DIR, "LiberationSans-Regular.ttf"),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
@@ -292,6 +298,8 @@ _GAME_THEMES: Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int], Tuple[
     "dart": ((68, 14, 28), (10, 12, 24), (244, 63, 94), "#FB7185", "BULLSEYE DART ARENA"),
     "slots": ((56, 14, 82), (10, 7, 22), (192, 132, 252), "#E879F9", "NEON LUCKY SLOTS"),
     "crash": ((46, 14, 66), (8, 10, 22), (251, 146, 60), "#FB923C", "SATOSHI CRASH LAUNCH"),
+    "roulette": ((10, 62, 38), (6, 14, 16), (34, 197, 94), "#4ADE80", "EUROPEAN ROULETTE"),
+    "towers": ((34, 28, 88), (8, 8, 24), (129, 140, 248), "#A5B4FC", "TOWERS CLIMB"),
     "wheel": ((42, 18, 78), (9, 11, 24), (168, 85, 247), "#C084FC", "NEON RISK WHEEL"),
     "rps": ((14, 36, 68), (28, 10, 24), (56, 189, 248), "#7DD3FC", "RPS CLASH ARENA"),
     "mines": ((10, 48, 36), (10, 11, 20), (16, 185, 129), "#34D399", "CYBER MINES VAULT"),
@@ -709,7 +717,12 @@ def generate_live_game_result_gif(
         draw = ImageDraw.Draw(img)
 
         if is_final:
-            hero_val = f"+{_fmt_num(payout)} {res_label}" if payout > 0 else f"-{_fmt_num(stake)} {res_label}"
+            if payout > stake:
+                hero_val = f"+{_fmt_num(payout - stake)} {res_label}"
+            elif abs(payout - stake) < 0.01:
+                hero_val = "STAKE BACK"
+            else:
+                hero_val = f"-{_fmt_num(stake - payout)} {res_label}"
             hero_col = "#34D399" if won else ("#FBBF24" if payout > 0 else "#F87171")
             _draw_text(draw, (44, 134), hdr_txt, hero_col, _get_font(14, bold=True, scale=S), scale=S)
             _draw_text_shadow(draw, (44, 158), hero_val, "#FFFFFF", f_hero, scale=S, offset=2)
@@ -741,12 +754,16 @@ def generate_live_game_result_gif(
             _draw_text(draw, (44, 146), "LIVE ROUND IN PROGRESS", title_accent, _get_font(13, bold=True, scale=S), scale=S)
             _draw_text_shadow(draw, (44, 174), f"Rolling{dots}" if g in ("dice", "7up") else (f"Spinning{dots}" if g in ("wheel", "slots", "coinflip") else f"Launching{dots}"), "#FFFFFF", f_hero, scale=S, offset=2)
             _draw_text(draw, (44, 224), f"Wager Locked: {_fmt_num(stake)} {res_label}", "#FDE68A", f_big, scale=S)
-            _draw_text(draw, (44, 256), "Provably Fair CSPRNG Active", "#94A3B8", f_sub, scale=S)
+            _draw_text(draw, (44, 256), "Secure server RNG | odds: /odds", "#94A3B8", f_sub, scale=S)
 
         # Right Stage Center
         cx, cy = 547, 204
 
-        if g == "coinflip":
+        from app.banner_art import draw_stage as _draw_stage, SUPPORTED as _ART_GAMES
+        _handled = _draw_stage(draw, g, cx, cy, out, is_final, fi, prog, won, border) if g in _ART_GAMES else False
+        if _handled:
+            pass
+        elif g == "coinflip":
             landed = str(out.get("landed", "heads")).upper()
             spin_cos = 1.0 if is_final else math.cos(fi * 1.2)
             rx = max(10, int(52 * abs(spin_cos)))
@@ -841,7 +858,7 @@ def generate_live_game_result_gif(
                 if 126 <= sy <= 256 and 448 <= sx <= W - 34:
                     draw.ellipse([sx - 3, sy - 3, sx + 3, sy + 3], fill=confetti_cols[k % len(confetti_cols)])
 
-        _draw_text(draw, (38, 314), "Ordinal Legacy Bet Arena  |  Provably Fair Live Engine", "#94A3B8", f_small, scale=S)
+        _draw_text(draw, (38, 314), "Ordinal Legacy Bet Arena  |  Secure server RNG  |  True odds: /odds", "#94A3B8", f_small, scale=S)
 
         frames.append(img)
         durations.append(1100 if fi == n_frames - 1 else (95 if not is_final else 170))

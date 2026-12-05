@@ -19,26 +19,26 @@ _ODDS: List[Dict[str, Any]] = [
      "note": "Fair 1d6. High 4-6, Low 1-3, Odd, Even."},
     {"id": "mines", "name": "Cyber Mines", "win_chance": "76 / 57 / 42", "payout": "1.2x / 1.5x / 1.9x", "rtp": "91.2 / 85.5 / 80.0",
      "note": "Win chance and return for cashing out after 1 / 2 / 3 safe tiles. Cashing out early is best."},
-    {"id": "coinflip", "name": "Cyber Coinflip", "win_chance": 44.0, "payout": 1.90, "rtp": 83.6,
-     "note": "Fixed 44% chance. Heads or tails makes no difference."},
-    {"id": "roulette", "name": "Roulette", "win_chance": 44.0, "payout": 1.90, "rtp": 83.6,
-     "note": "Fixed 44% chance. The pocket shown is cosmetic; your pick does not change the odds."},
-    {"id": "towers", "name": "Towers", "win_chance": 44.0, "payout": 1.90, "rtp": 83.6,
-     "note": "Fixed 44% chance. Floors shown are cosmetic."},
-    {"id": "rps", "name": "Rock Paper Scissors vs House", "win_chance": 44.0, "payout": 1.90, "rtp": 83.6,
-     "note": "Fixed 44% chance. Your move does not change the odds."},
+    {"id": "coinflip", "name": "Cyber Coinflip", "win_chance": 47.5, "payout": 1.90, "rtp": 90.25,
+     "note": "Fixed 47.5% chance. Heads or tails makes no difference."},
+    {"id": "roulette", "name": "Roulette", "win_chance": 48.6, "payout": 1.90, "rtp": 92.4,
+     "note": "European wheel, 37 pockets. Red/Black/Odd/Even/Low/High each cover 18 pockets; 0 loses every bet."},
+    {"id": "towers", "name": "Towers", "win_chance": "75 / 56 / 42", "payout": "1.2x / 1.6x / 1.9x", "rtp": "90.0 / 90.0 / 80.2",
+     "note": "You choose 1, 2 or 3 floors. Each floor has 4 doors and 1 trap. Climbing 3 floors returns less because pay is capped at 1.9x."},
+    {"id": "rps", "name": "Rock Paper Scissors vs House", "win_chance": 33.3, "payout": "1.7x win, tie refunds", "rtp": 90.0,
+     "note": "The house throws a random move, so no move is better. Win 1/3, tie 1/3 (stake back), lose 1/3."},
     {"id": "dart", "name": "Dart", "win_chance": 50.0, "payout": "2.5x bullseye / 1.2x inner", "rtp": 81.7,
      "note": "Bullseye 1 in 6, inner ring 2 in 6, otherwise lose."},
     {"id": "slots", "name": "Slots", "win_chance": 62.5, "payout": "1.1x / 2.5x / 4.0x", "rtp": 79.8,
      "note": "Pairs 1.1x (56%), triples 2.5x (5%), 777 pays 4.0x (1.6%)."},
     {"id": "7up", "name": "7 Up / 7 Down", "win_chance": "41.7 (up/down), 16.7 (exact 7)", "payout": "1.9x / 4.5x", "rtp": "79.2 / 75.0",
      "note": "Two dice. Up = total over 7, Down = under 7."},
-    {"id": "crash", "name": "Satoshi Crash", "win_chance": "depends on target", "payout": "your target 1.10-1.90x", "rtp": 77.7,
-     "note": "Same return at every target."},
-    {"id": "wheel", "name": "Neon Risk Wheel", "win_chance": 50.0, "payout": "0x x4, 1.1x, 1.3x, 1.5x, 1.9x", "rtp": 72.5,
-     "note": "8 equal segments, 4 of them pay nothing."},
-    {"id": "hilo", "name": "Hi-Lo Card Predict", "win_chance": "varies per card", "payout": "capped at 1.9x", "rtp": "0 - 97",
-     "note": "Long-shot guesses (e.g. HIGH on a Queen) return very little because of the 1.9x cap."},
+    {"id": "crash", "name": "Satoshi Crash", "win_chance": "90% / target (e.g. 60% at 1.5x)", "payout": "your target 1.10-1.90x", "rtp": 90.0,
+     "note": "Same 90% return at every target."},
+    {"id": "wheel", "name": "Neon Risk Wheel", "win_chance": 62.5, "payout": "0x, 0x, 0.3x, 1.1x, 1.1x, 1.3x, 1.5x, 1.9x", "rtp": 90.0,
+     "note": "8 equal segments; 2 pay nothing and 1 pays back 0.3x."},
+    {"id": "hilo", "name": "Hi-Lo Card Predict", "win_chance": "46% - 92% per guess", "payout": "up to 1.9x", "rtp": "90.6 (cash after 1) / 81.2 (go on)",
+     "note": "Guesses under 46% (e.g. HIGH on a King) are blocked because the 1.9x cap would make them unfair. Cashing out early is best."},
     {"id": "pvp", "name": "PvP duels (any game)", "win_chance": 50.0, "payout": 1.80, "rtp": 90.0,
      "note": "Winner takes 1.8x of the stake. 10% of the pot is the house fee."},
 ]
@@ -152,3 +152,12 @@ def check_player_limits(conn, telegram_id: int, resource_type: str, stake: float
     limit = _effective(row, resource_type, now)
     if limit is not None and _lost_last_24h(conn, telegram_id, resource_type) + stake > limit:
         raise HTTPException(status_code=403, detail=f"This bet would pass your daily loss limit of {limit:g}. Try a smaller bet or come back tomorrow.")
+
+
+def format_odds_text() -> str:
+    """Plain-language odds for /odds in the bot."""
+    lines = ["📊 <b>TRUE ODDS (every game)</b>", "RTP = average share of your stake returned. House edge = 100% - RTP.", ""]
+    for g in _ODDS:
+        lines.append(f"<b>{g['name']}</b>: win {g['win_chance']}% · pays {g['payout']} · RTP <b>{g['rtp']}%</b>")
+    lines.append("\nSecure server RNG. Results never depend on earlier bets.")
+    return "\n".join(lines)

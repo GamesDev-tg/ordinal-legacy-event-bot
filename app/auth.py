@@ -126,3 +126,24 @@ def verify_telegram_init_data(init_data: str) -> Dict[str, Any]:
         raise
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Authentication failed: {str(e)}")
+
+
+def identify_caller(authorization, x_telegram_id=None) -> int:
+    """Return the Telegram user id proven by a SIGNED login (no database access, no group gating)."""
+    uid = None
+    if authorization and isinstance(authorization, str):
+        data = verify_telegram_init_data(authorization)
+        uid = (data.get("user") or {}).get("id")
+    elif x_telegram_id and str(x_telegram_id).isdigit() and dev_auth_allowed():
+        uid = int(x_telegram_id)
+    if not uid or int(uid) <= 0:
+        raise HTTPException(status_code=401, detail="Unauthorized: signed Telegram login required.")
+    return int(uid)
+
+def require_admin_caller(claimed_admin_id, authorization, x_telegram_id=None) -> int:
+    """The caller must PROVE they are the admin they claim to be (typing an admin id is not proof)."""
+    from app.database import get_all_admin_ids
+    uid = identify_caller(authorization, x_telegram_id)
+    if uid != int(claimed_admin_id) or uid not in get_all_admin_ids():
+        raise HTTPException(status_code=403, detail="Unauthorized: Admin privileges required.")
+    return uid

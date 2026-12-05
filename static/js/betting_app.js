@@ -608,7 +608,8 @@ window.BetApp = {
                     game_type: gameId,
                     resource_type: this.selectedResource,
                     stake: this.stake,
-                    payload
+                    payload,
+                    request_id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random()
                 })
             });
             const data = await resp.json();

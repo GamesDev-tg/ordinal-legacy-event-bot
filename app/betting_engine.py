@@ -26,7 +26,7 @@ BETTING_GAMES = {
         "supports_bot": True,
         "pvp_multiplier": 1.80,
         "bot_multiplier": 1.90,
-        "bot_odds_info": "44% Win Chance • 1.90x Return",
+        "bot_odds_info": "47.5% Win Chance • 1.90x Return (90.25% RTP)",
     },
     "dice": {
         "id": "dice",
@@ -62,7 +62,7 @@ BETTING_GAMES = {
         "supports_bot": True,
         "pvp_multiplier": 1.80,
         "bot_multiplier": 1.90,
-        "bot_odds_info": "Target 1.15x–1.90x • 12% House Crash Edge",
+        "bot_odds_info": "Target 1.10x–1.90x • 10% House Edge at every target",
     },
     "wheel": {
         "id": "wheel",
@@ -74,7 +74,7 @@ BETTING_GAMES = {
         "supports_bot": True,
         "pvp_multiplier": 1.80,
         "bot_multiplier": 1.90,
-        "bot_odds_info": "8 Segments (0x to 1.90x) • High-Spin PvP 1.8x",
+        "bot_odds_info": "8 Segments: 0x, 0x, 0.3x, 1.1x, 1.1x, 1.3x, 1.5x, 1.9x • 90% RTP",
     },
     "hilo": {
         "id": "hilo",
@@ -175,6 +175,16 @@ BETTING_GAMES = {
 }
 
 _SECURE_RNG = secrets.SystemRandom()
+
+# One honest house edge for the games below: every game that uses BOT_RTP returns
+# about 90% of stakes on average (10% house edge). Published on /api/bet/odds.
+BOT_RTP = 0.90
+COINFLIP_WIN_PER_1000 = 475           # 47.5% x 1.90 = 90.25% RTP
+WHEEL_SEGMENTS = [0.0, 0.0, 0.3, 1.1, 1.1, 1.3, 1.5, 1.9]   # mean 0.90
+RPS_WIN_MULT = 1.70                   # win 1/3 x 1.70 + tie 1/3 x 1.00 = 90.0% RTP
+TOWERS_MULT = {1: 1.20, 2: 1.60, 3: 1.90}   # 3/4 safe per floor: 90.0% / 90.0% / 80.2%
+ROULETTE_RED = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
+ROULETTE_EVEN_MONEY_MULT = 1.90       # 18/37 x 1.90 = 92.4% RTP (single zero wheel)
 
 def _fmt_amt(val: float) -> float:
     return round(float(val or 0.0), 2)
@@ -278,7 +288,9 @@ def _compute_max_bot_bet(reserve: float, resource_type: str, strict_reserve: boo
     raw_reserve = float(reserve or 0.0)
     starter_safe_cap = 250.0 if resource_type == "pearls" else 125.0
     if raw_reserve < -starter_safe_cap:
-        return 0.0
+        # Recovery mode: minimum stakes only. The old behaviour (0 = table closed) could never recover,
+        # because a closed table earns nothing. Small bets keep players playing and let the edge refill the pool.
+        return float(cfg["min_bet"])
     dynamic_cap = starter_safe_cap + (reserve_val * 0.25)
     return _fmt_amt(min(base_cap, dynamic_cap))
 
@@ -458,24 +470,37 @@ def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, s
     )
     return payout, new_bal
 
-def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float):
+def _hilo_next_info(card: int, cur_mult: float = 1.0) -> Dict[str, Any]:
+    """What each guess really offers, so players (and the UI) can see it before choosing."""
+    info = {}
+    for side, fav in (("high", 13 - card), ("low", card - 1)):
+        p = fav / 13.0
+        allowed = fav >= 6                      # guesses below ~46% are blocked: the 1.9x cap makes them unfair
+        step = round(min(1.90, max(1.05, 0.90 / max(p, 1 / 13.0))), 2)
+        info[side] = {"allowed": allowed, "win_chance": round(p * 100, 1), "pays": step if cur_mult <= 1.0 else round(min(1.90, cur_mult * step), 2)}
+    return info
+
+def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, game_type: str = ""):
     if is_demo_account(player_id):
         if stake > settings.SUPPORTED_RESOURCES[resource_type]["max_bot_bet"]:
             raise HTTPException(status_code=400, detail=f"Max bet for {resource_type} is {settings.SUPPORTED_RESOURCES[resource_type]['max_bot_bet']}.")
         return
+    from app.risk import max_stake
     t = conn.execute("SELECT * FROM house_treasury WHERE id = 1").fetchone()
     reserve = float(t[f"{resource_type}_reserve"] or 0.0) if t else 0.0
     strict_reserve = get_system_setting("strict_bot_reserve", "0") == "1"
-    max_allowed = _compute_max_bot_bet(reserve, resource_type, strict_reserve)
-    if max_allowed <= 0:
+    base_limit = _compute_max_bot_bet(reserve, resource_type, strict_reserve)
+    if base_limit <= 0:
         raise HTTPException(
             status_code=400,
-            detail="Bot Treasury Pool is currently rebuilding for this resource! Play PvP Duels (1.80x) or try a lower stake."
+            detail="The house table is rebuilding for this resource. Play PvP duels (1.80x) meanwhile, or try again soon."
         )
-    if stake > max_allowed:
+    limit, level = max_stake(conn, resource_type, game_type, reserve, base_limit)
+    if stake > limit:
+        note = " Table limits are lower for a little while after a big run." if level != "normal" else ""
         raise HTTPException(
             status_code=400,
-            detail=f"Max Bot wager is currently {_fmt_amt(max_allowed)} {resource_type} (protects House Bankroll). Challenge a Player in PvP for unlimited stakes!"
+            detail=f"Max bet on {game_type or 'this game'} right now is {_fmt_amt(limit)} {resource_type}.{note} PvP duels have no house limit."
         )
 
 # ---------------------------------------------------------------------------
@@ -581,15 +606,15 @@ def admin_credit_user_resource(target_uid: int, resource_type: str, amount: floa
             if not u:
                 from app.bot import register_user_if_new
                 register_user_if_new(target_uid, f"player_{target_uid}", f"Player_{target_uid}")
-            w = ensure_wallet(conn, target_uid)
+            ensure_wallet(conn, target_uid)
             bal_col = f"{resource_type}_balance"
             dep_col = f"total_{resource_type}_deposited"
-            new_bal = max(0.0, _fmt_amt(float(w[bal_col] or 0.0) + amt))
-            new_dep = max(0.0, _fmt_amt(float(w[dep_col] or 0.0) + (amt if amt > 0 else 0)))
             conn.execute(
-                f"UPDATE resource_wallets SET {bal_col} = ?, {dep_col} = ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-                (new_bal, new_dep, target_uid)
+                f"UPDATE resource_wallets SET {bal_col} = CASE WHEN {bal_col} + ? < 0 THEN 0 ELSE {bal_col} + ? END, "
+                f"{dep_col} = {dep_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                (amt, amt, amt if amt > 0 else 0.0, target_uid)
             )
+            new_bal = _wallet_bal(conn, target_uid, bal_col)
             conn.execute(
                 '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                    VALUES (?, ?, 'admin_credit', ?, ?, ?, ?)''',
@@ -647,7 +672,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 raise HTTPException(status_code=409, detail="This bet was already placed. Check your bet history.")
             u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (player_id,)).fetchone()
             pname = u["first_name"] if u and u["first_name"] else f"Player_{player_id}"
-            _check_bot_bet_cap(conn, player_id, resource_type, stake)
+            _check_bot_bet_cap(conn, player_id, resource_type, stake, game_type)
             _lock_user_stake(conn, player_id, resource_type, stake, match_id, f"Bot {game_type}")
 
             conn.execute(
@@ -663,8 +688,8 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 choice = str(payload.get("choice", "heads")).lower()
                 if choice not in ("heads", "tails"):
                     choice = "heads"
-                # 44% win chance -> 1.90x payout (83.6% RTP, +16.4% House Edge)
-                win = (secrets.randbelow(100) < 44)
+                # 47.5% win chance -> 1.90x payout (90.25% RTP)
+                win = (secrets.randbelow(1000) < COINFLIP_WIN_PER_1000)
                 landed = choice if win else ("tails" if choice == "heads" else "heads")
                 mult = 1.90 if win else 0.0
                 outcome_detail = {"choice": choice, "landed": landed, "won": win}
@@ -756,7 +781,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 outcome_detail = {"slot_val": slot_val, "reels": reels, "combo": combo, "won": win}
 
             elif game_type == "wheel":
-                segments = [0.0, 0.0, 0.0, 0.0, 1.1, 1.3, 1.5, 1.9]
+                segments = list(WHEEL_SEGMENTS)
                 idx = secrets.randbelow(len(segments))
                 mult = segments[idx]
                 outcome_detail = {"segments": segments, "landed_index": idx, "multiplier": mult, "won": mult > 1.0}
@@ -764,12 +789,9 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
             elif game_type == "crash":
                 target = float(payload.get("target", 1.50))
                 target = max(1.10, min(1.90, round(target, 2)))
-                # Provably-fair crash point with 12% house edge
-                r = secrets.randbelow(10000) / 10000.0
-                if secrets.randbelow(100) < 12:
-                    crash_point = 1.00
-                else:
-                    crash_point = min(25.0, max(1.01, round(0.88 / max(0.01, 1.0 - r), 2)))
+                # Single, honest edge: P(crash point >= t) = BOT_RTP / t, so every target returns 90%.
+                r = secrets.randbelow(1_000_000) / 1_000_000.0
+                crash_point = min(25.0, max(1.00, int(BOT_RTP / max(1e-6, 1.0 - r) * 100) / 100.0))
                 win = crash_point >= target
                 mult = target if win else 0.0
                 outcome_detail = {"target": target, "crash_point": crash_point, "won": win}
@@ -779,26 +801,54 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 if p_move not in ("rock", "paper", "scissors"):
                     p_move = "rock"
                 beats = {"rock": "scissors", "paper": "rock", "scissors": "paper"}
-                loses_to = {"rock": "paper", "paper": "scissors", "scissors": "rock"}
-                # 44% player win (1.90x), 56% bot win (0x) -> clean decisive outcome, 16.4% house edge
-                win = (secrets.randbelow(100) < 44)
-                bot_move = beats[p_move] if win else loses_to[p_move]
-                mult = 1.90 if win else 0.0
-                outcome_detail = {"player_move": p_move, "bot_move": bot_move, "won": win}
+                # The bot throws a truly random move. Win pays 1.70x, tie returns your stake, loss pays 0.
+                bot_move = ("rock", "paper", "scissors")[secrets.randbelow(3)]
+                tie = (bot_move == p_move)
+                win = (not tie) and beats[p_move] == bot_move
+                mult = 1.0 if tie else (RPS_WIN_MULT if win else 0.0)
+                outcome_detail = {"player_move": p_move, "bot_move": bot_move, "won": win, "tie": tie}
 
             elif game_type == "roulette":
-                win = (secrets.randbelow(100) < 44)
-                pocket = secrets.randbelow(36) + 1
-                mult = 1.90 if win else 0.0
-                outcome_detail = {"pocket": pocket, "won": win}
+                # European wheel: 37 pockets (0-36). Even-money bets lose on 0.
+                bet = str(payload.get("bet") or payload.get("choice") or "red").strip().lower()
+                alias = {"r": "red", "b": "black", "o": "odd", "e": "even", "l": "low", "h": "high", "1-18": "low", "19-36": "high"}
+                bet = alias.get(bet, bet)
+                if bet not in ("red", "black", "odd", "even", "low", "high"):
+                    bet = "red"
+                pocket = secrets.randbelow(37)
+                color = "green" if pocket == 0 else ("red" if pocket in ROULETTE_RED else "black")
+                if pocket == 0:
+                    win = False
+                elif bet in ("red", "black"):
+                    win = (color == bet)
+                elif bet == "odd":
+                    win = pocket % 2 == 1
+                elif bet == "even":
+                    win = pocket % 2 == 0
+                elif bet == "low":
+                    win = 1 <= pocket <= 18
+                else:
+                    win = 19 <= pocket <= 36
+                mult = ROULETTE_EVEN_MONEY_MULT if win else 0.0
+                outcome_detail = {"bet": bet, "pocket": pocket, "color": color, "won": win}
 
             elif game_type == "towers":
-                win = (secrets.randbelow(100) < 44)
-                floors = 4 if win else secrets.randbelow(3)
-                mult = 1.90 if win else 0.0
-                outcome_detail = {"floors_cleared": floors, "won": win}
+                # Choose how high to climb (1-3 floors). Each floor has 4 doors, 1 hides a trap.
+                try:
+                    target_floors = int(payload.get("floors", 1))
+                except (TypeError, ValueError):
+                    target_floors = 1
+                target_floors = max(1, min(3, target_floors))
+                cleared = 0
+                for _ in range(target_floors):
+                    if secrets.randbelow(4) == 0:
+                        break
+                    cleared += 1
+                win = (cleared == target_floors)
+                mult = TOWERS_MULT[target_floors] if win else 0.0
+                outcome_detail = {"floors_target": target_floors, "floors_cleared": cleared, "won": win}
 
-            if game_type != "dice" and payload.get("forced_emoji_win") is not None:
+            if game_type not in ("dice", "rps", "roulette", "towers", "crash", "wheel", "coinflip") and payload.get("forced_emoji_win") is not None:
                 win = bool(payload["forced_emoji_win"])
                 custom_mult = float(payload.get("forced_emoji_mult") or (outcome_detail.get("target", 1.90) if game_type == "crash" else 1.90))
                 mult = custom_mult if win else 0.0
@@ -845,7 +895,7 @@ def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, 
         with conn:
             u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (player_id,)).fetchone()
             pname = u["first_name"] if u and u["first_name"] else f"Player_{player_id}"
-            _check_bot_bet_cap(conn, player_id, resource_type, stake)
+            _check_bot_bet_cap(conn, player_id, resource_type, stake, game_type)
             _lock_user_stake(conn, player_id, resource_type, stake, match_id, f"Bot {game_type}")
 
             state = {}
@@ -855,7 +905,7 @@ def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, 
                 state = {"mines": mine_positions, "revealed": [], "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.20, 1.50, 1.90]}
             elif game_type == "hilo":
                 card = secrets.randbelow(13) + 1
-                state = {"current_card": card, "hits": 0, "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.35, 1.90], "history": [card]}
+                state = {"current_card": card, "hits": 0, "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.35, 1.90], "history": [card], "next": _hilo_next_info(card)}
             elif game_type == "connect4":
                 board = [[0 for _ in range(7)] for _ in range(6)]
                 state = {"board": board, "turn": 1, "winner": 0}
@@ -968,6 +1018,10 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
                 prev_card = state["current_card"]
                 # Probability-weighted fair multiplier (90% RTP / 10% House Edge, capped at 1.90x)
                 favorable = (13 - prev_card) if guess == "high" else (prev_card - 1)
+                if guess not in ("high", "low"):
+                    raise HTTPException(status_code=400, detail="Guess HIGH or LOW.")
+                if favorable < 6:
+                    raise HTTPException(status_code=400, detail=f"{guess.upper()} on a {prev_card} is too unlikely ({favorable}/13) to pay fairly. Pick the other side.")
                 win_prob = max(1, favorable) / 13.0
                 step_mult = round(min(1.90, max(1.05, 0.90 / win_prob)), 2)
 
@@ -984,6 +1038,7 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
                 curr_mult = float(state.get("mult", 1.0))
                 new_mult = round(min(1.90, curr_mult * step_mult if state["hits"] > 1 else step_mult), 2)
                 state["mult"] = new_mult
+                state["next"] = _hilo_next_info(next_card, new_mult)
                 if state["hits"] >= 2 or new_mult >= 1.90:
                     conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
                     payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, new_mult, "hilo")
@@ -1973,8 +2028,20 @@ def record_ad_step(telegram_id: int, resource_type: str = "pearls", provider: st
                 new_bal = cur_bal
             else:
                 reward_amt = settings.AD_REWARD_PEARLS if resource_type == "pearls" else settings.AD_REWARD_TICKETS
-                new_bal = _fmt_amt(cur_bal + reward_amt)
-                conn.execute(f"UPDATE resource_wallets SET {col} = ? WHERE telegram_id = ?", (new_bal, telegram_id))
+                # Row lock first, then re-check limits INSIDE the transaction so parallel claims cannot beat them.
+                conn.execute("UPDATE resource_wallets SET updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?", (telegram_id,))
+                last = conn.execute("SELECT created_at FROM wallet_ledger WHERE telegram_id = ? AND tx_type = 'ad_reward' ORDER BY id DESC LIMIT 1", (telegram_id,)).fetchone()
+                last_ts = _parse_ledger_ts(last["created_at"]) if last else None
+                if last_ts is not None and (time.time() - last_ts) < settings.AD_COOLDOWN_SECONDS:
+                    raise HTTPException(status_code=429, detail="Next free pack is still on cooldown.")
+                day_start = "CURRENT_DATE" if is_postgres() else "date('now')"
+                done_today = conn.execute(f"SELECT COUNT(*) AS c FROM wallet_ledger WHERE telegram_id = ? AND tx_type = 'ad_reward' AND created_at >= {day_start}", (telegram_id,)).fetchone()["c"]
+                if int(done_today) >= int(settings.AD_DAILY_LIMIT):
+                    raise HTTPException(status_code=429, detail="Daily limit reached. Come back tomorrow!")
+                from app.risk import check_ad_budget
+                check_ad_budget(conn, resource_type, reward_amt)
+                conn.execute(f"UPDATE resource_wallets SET {col} = {col} + ? WHERE telegram_id = ?", (reward_amt, telegram_id))
+                new_bal = _wallet_bal(conn, telegram_id, col)
                 conn.execute(
                     """INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                        VALUES (?, ?, 'ad_reward', ?, ?, ?, ?)""",

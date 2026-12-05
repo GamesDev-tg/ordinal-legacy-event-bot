@@ -277,21 +277,21 @@ def api_bet_leaderboard():
     return get_bet_leaderboard()
 
 @router.get("/admin/treasury")
-def api_admin_treasury(admin_id: int):
-    if admin_id not in get_all_admin_ids():
-        raise HTTPException(status_code=403, detail="Unauthorized: Admin required.")
+def api_admin_treasury(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    from app.auth import require_admin_caller
+    require_admin_caller(admin_id, authorization, x_telegram_id)
     return {"success": True, "treasury": get_house_treasury_stats()}
 
 @router.post("/admin/credit")
-def api_admin_credit(req: AdminCreditRequest):
-    if req.admin_telegram_id not in get_all_admin_ids():
-        raise HTTPException(status_code=403, detail="Unauthorized: Admin required.")
+def api_admin_credit(req: AdminCreditRequest, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    from app.auth import require_admin_caller
+    require_admin_caller(req.admin_telegram_id, authorization, x_telegram_id)
     return admin_credit_user_resource(req.target_telegram_id, req.resource_type, req.amount, req.admin_telegram_id, req.note or "Admin Deposit Credit")
 
 @router.post("/admin/approve_deposit")
-def api_admin_approve_deposit(req: AdminProcessDepositRequest):
-    if req.admin_telegram_id not in get_all_admin_ids():
-        raise HTTPException(status_code=403, detail="Unauthorized: Admin required.")
+def api_admin_approve_deposit(req: AdminProcessDepositRequest, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    from app.auth import require_admin_caller
+    require_admin_caller(req.admin_telegram_id, authorization, x_telegram_id)
     res = process_deposit_request(req.deposit_id, req.admin_telegram_id, req.approve)
     try:
         from app.bot import send_bot_log_sync
@@ -305,6 +305,21 @@ def api_admin_approve_deposit(req: AdminProcessDepositRequest):
 class AdClaimRequest(BaseModel):
     resource_type: str = "pearls"
     provider: str = "adsgram"
+    ticket: Optional[str] = None
+
+
+@router.post("/ads/start")
+def api_ads_start(authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.ad_rewards import start_ad
+    return start_ad(uid)
+
+
+def _check_ticket(uid, req):
+    import os
+    if req.ticket or os.getenv("AD_REQUIRE_TICKET", "") == "1":
+        from app.ad_rewards import consume_ticket
+        consume_ticket(uid, req.ticket or "")
 
 
 @router.get("/ads/status")
@@ -317,6 +332,14 @@ def api_ads_status(
     return {"success": True, **get_user_ad_status(uid)}
 
 
+
+def _client_ad_claims_allowed():
+    import os
+    # Browser-side ad claims are ON (Adsgram is not available), protected by per-user limits,
+    # a global daily budget (AD_DAILY_BUDGET_*) and optional one-time tickets (AD_REQUIRE_TICKET=1).
+    # Set ALLOW_CLIENT_AD_CLAIMS=0 to switch them off.
+    return os.getenv("ALLOW_CLIENT_AD_CLAIMS", "1") != "0"
+
 @router.post("/ads/claim")
 def api_ads_claim(
     req: AdClaimRequest,
@@ -324,6 +347,9 @@ def api_ads_claim(
     x_telegram_id: Optional[str] = Header(None),
 ):
     uid = extract_telegram_id(authorization, x_telegram_id)
+    if not _client_ad_claims_allowed():
+        raise HTTPException(status_code=403, detail="Ad rewards are credited automatically after the ad finishes.")
+    _check_ticket(uid, req)
     from app.betting_engine import claim_ad_reward
     return claim_ad_reward(uid, req.resource_type, req.provider)
 
@@ -346,6 +372,9 @@ def api_ads_step(
     x_telegram_id: Optional[str] = Header(None),
 ):
     uid = extract_telegram_id(authorization, x_telegram_id)
+    if not _client_ad_claims_allowed():
+        raise HTTPException(status_code=403, detail="Ad rewards are credited automatically after the ad finishes.")
+    _check_ticket(uid, req)
     from app.betting_engine import record_ad_step
     return record_ad_step(uid, req.resource_type, req.provider)
 
@@ -378,3 +407,11 @@ def api_set_limits(req: LimitsRequest, authorization: Optional[str] = Header(Non
     uid = extract_telegram_id(authorization, x_telegram_id)
     from app.transparency import set_player_limits
     return set_player_limits(uid, req.resource_type, req.daily_loss, req.exclude_days)
+
+
+@router.get("/admin/vault")
+def api_admin_vault(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    from app.auth import require_admin_caller
+    require_admin_caller(admin_id, authorization, x_telegram_id)
+    from app.vault import get_vault_report, get_recent_deposits
+    return {**get_vault_report(), "recent": get_recent_deposits(25)}

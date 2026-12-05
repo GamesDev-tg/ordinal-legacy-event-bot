@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
+from app.security import verify_webhook, guard_ops
 from app.database import init_db
 from app.routes.auth_routes import router as auth_router
 from app.routes.game_routes import router as game_router
@@ -69,6 +70,7 @@ app.include_router(bet_router)
 
 @app.post("/webhook")
 async def telegram_webhook(request: Request):
+    verify_webhook(request)
     try:
         ensure_db_initialized()
         update = await request.json()
@@ -90,18 +92,21 @@ async def telegram_webhook(request: Request):
         return {"ok": False, "error": str(e)}
 
 @app.get("/api/init_db")
-def api_init_db():
+def api_init_db(request: Request):
+    guard_ops(request)
     init_db()
     return {"ok": True, "message": "Database initialized and schema verified."}
 
 @app.get("/api/admin/start_rush")
-def api_admin_start_rush():
+def api_admin_start_rush(request: Request):
+    guard_ops(request)
     from app.database import set_system_setting
     set_system_setting("final_rush_active", "1")
     return {"ok": True, "message": "Final Midnight Rush activated: 2X baseline all houses, 3X surge."}
 
 @app.get("/api/admin/stop_rush")
-def api_admin_stop_rush():
+def api_admin_stop_rush(request: Request):
+    guard_ops(request)
     from app.database import set_system_setting
     set_system_setting("final_rush_active", "0")
     return {"ok": True, "message": "Final Midnight Rush deactivated."}
@@ -113,7 +118,8 @@ def api_final_rush_status():
     return {"ok": True, "final_rush_active": active}
 
 @app.get("/api/admin/reconcile_scores")
-async def api_admin_reconcile_scores():
+async def api_admin_reconcile_scores(request: Request):
+    guard_ops(request)
     from app.game_engine import reconcile_and_recover_scores
     from app.bot import send_bot_log
     res = reconcile_and_recover_scores()
@@ -128,7 +134,8 @@ async def api_admin_reconcile_scores():
     return res
 
 @app.get("/api/admin/rollback_wrong_scores")
-async def api_admin_rollback_wrong_scores():
+async def api_admin_rollback_wrong_scores(request: Request):
+    guard_ops(request)
     from app.game_engine import rollback_and_fix_scores
     from app.bot import send_bot_log
     res = rollback_and_fix_scores()
@@ -143,7 +150,8 @@ async def api_admin_rollback_wrong_scores():
     return res
 
 @app.get("/api/admin/recover_deleted_points")
-async def api_admin_recover_deleted_points():
+async def api_admin_recover_deleted_points(request: Request):
+    guard_ops(request)
     from app.game_engine import recover_exact_deleted_points
     from app.bot import send_bot_log
     res = recover_exact_deleted_points()
@@ -164,7 +172,8 @@ def api_get_current_festival():
     return {"ok": True, "active_theme": curr, "config": cfg}
 
 @app.get("/api/admin/set_festival")
-async def api_admin_set_festival(theme: str = "arcade"):
+async def api_admin_set_festival(request: Request, theme: str = "arcade"):
+    guard_ops(request)
     from app.festival_engine import set_active_festival, get_festival_config
     from app.bot import send_bot_log
     ok, msg = set_active_festival(theme)
@@ -179,7 +188,8 @@ async def api_admin_set_festival(theme: str = "arcade"):
     return {"ok": ok, "message": msg, "active_theme": theme if ok else None, "config": cfg if ok else None}
 
 @app.get("/api/cron/flash_diya")
-async def api_cron_flash_diya():
+async def api_cron_flash_diya(request: Request):
+    guard_ops(request)
     from app.database import get_system_setting
     from app.group_activities import create_flash_diya, record_event_message_id
     from app.bot import send_telegram_message_with_id
@@ -202,7 +212,8 @@ async def api_cron_flash_diya():
     return {"ok": False, "message": "Failed to send flash diya"}
 
 @app.get("/api/cron/trivia")
-async def api_cron_trivia():
+async def api_cron_trivia(request: Request):
+    guard_ops(request)
     from app.database import get_system_setting
     from app.group_activities import create_trivia_drop, record_event_message_id
     from app.bot import send_telegram_message_with_id
@@ -225,7 +236,8 @@ async def api_cron_trivia():
     return {"ok": False, "message": "Failed to send trivia"}
 
 @app.get("/api/cron/lucky_box")
-async def api_cron_lucky_box():
+async def api_cron_lucky_box(request: Request):
+    guard_ops(request)
     from app.database import get_system_setting
     from app.group_activities import create_golden_box_drop, record_event_message_id
     from app.bot import send_telegram_message_with_id
@@ -248,7 +260,8 @@ async def api_cron_lucky_box():
     return {"ok": False, "message": "Failed to send lucky box"}
 
 @app.get("/api/set_webhook")
-async def api_set_webhook():
+async def api_set_webhook(request: Request):
+    guard_ops(request)
     import httpx
     if settings.BOT_TOKEN == "mock_bot_token_for_dev":
         return {"ok": True, "mock": True}
@@ -257,7 +270,8 @@ async def api_set_webhook():
     payload = {
         "url": webhook_url,
         "allowed_updates": ["message", "callback_query", "chat_member", "my_chat_member"],
-        "drop_pending_updates": False
+        "drop_pending_updates": False,
+        "secret_token": __import__("app.security", fromlist=["webhook_secret"]).webhook_secret()
     }
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
@@ -267,19 +281,22 @@ async def api_set_webhook():
         return {"error": str(e)}
 
 @app.get("/api/cron/backup")
-async def api_cron_backup():
+async def api_cron_backup(request: Request):
+    guard_ops(request)
     from app.bot import dispatch_backup_snapshot
     ok = await dispatch_backup_snapshot(reason="Automated 6-Hour Scheduled Cron")
     return {"ok": ok, "message": "6-hour backup snapshot dispatched to recovery group" if ok else "Backup group not configured or dispatch completed"}
 
 @app.get("/api/cron/referrals")
-def api_cron_referrals():
+def api_cron_referrals(request: Request):
+    guard_ops(request)
     from app.referral_engine import reconcile_all_referrals
     res = reconcile_all_referrals()
     return {"ok": True, "result": res}
 
 @app.get("/api/sync_commands")
-async def api_sync_commands():
+async def api_sync_commands(request: Request):
+    guard_ops(request)
     from app.bot import sync_telegram_bot_commands
     ok = await sync_telegram_bot_commands()
     return {"ok": ok, "message": "Bot commands synchronized with Telegram BotFather" if ok else "Failed to sync"}
@@ -289,13 +306,11 @@ def health_check():
     return {"status": "ok", "app": "Ordinal Legacy Event Bot", "version": "3.0.0"}
 
 @app.get("/debug")
-def debug_check():
+def debug_check(request: Request):
+    guard_ops(request)
     from app.database import is_postgres
-    token_len = len(settings.BOT_TOKEN) if settings.BOT_TOKEN else 0
-    token_preview = (settings.BOT_TOKEN[:6] + "..." + settings.BOT_TOKEN[-4:]) if token_len > 12 else ("mock" if settings.BOT_TOKEN == "mock_bot_token_for_dev" else "short")
     return {
         "bot_token_configured": settings.BOT_TOKEN != "mock_bot_token_for_dev",
-        "bot_token_preview": token_preview,
         "bot_username": settings.BOT_USERNAME,
         "database_mode": "postgres" if is_postgres() else "sqlite",
         "admin_ids_count": len(settings.ADMIN_IDS),
@@ -303,7 +318,8 @@ def debug_check():
     }
 
 @app.get("/api/webhook_info")
-async def get_tg_webhook_info():
+async def get_tg_webhook_info(request: Request):
+    guard_ops(request)
     import httpx
     url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/getWebhookInfo"
     try:
@@ -314,7 +330,8 @@ async def get_tg_webhook_info():
         return {"error": str(e)}
 
 @app.get("/api/test_send")
-async def test_send(chat_id: int):
+async def test_send(request: Request, chat_id: int):
+    guard_ops(request)
     import httpx
     from app.enums import ParseMode
     url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/sendMessage"

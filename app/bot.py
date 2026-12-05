@@ -458,6 +458,16 @@ def _format_bet_outcome_lines(g_id: str, out: Dict[str, Any], res: Dict[str, Any
             f"Reels: <b>[ {reels_s} ]</b> — <b>{out.get('combo', 'SPIN')}</b>",
             f"{reels_s} ({out.get('combo', 'SPIN')})",
         )
+    if g_id == "roulette":
+        return (
+            f"Ball: <b>{out.get('pocket')} {str(out.get('color', '')).upper()}</b> | Bet: <b>{str(out.get('bet', '')).upper()}</b>",
+            f"Pocket {out.get('pocket')} {str(out.get('color', '')).upper()} | Bet {str(out.get('bet', '')).upper()}",
+        )
+    if g_id == "towers":
+        return (
+            f"Climbed <b>{out.get('floors_cleared', 0)}/{out.get('floors_target', 1)}</b> floors",
+            f"Climbed {out.get('floors_cleared', 0)}/{out.get('floors_target', 1)} floors",
+        )
     if g_id == "rps":
         return (
             f"You: <b>{str(out.get('player_move', '')).upper()}</b> vs Bot: <b>{str(out.get('bot_move', '')).upper()}</b>",
@@ -1626,7 +1636,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/odds", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1645,7 +1655,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/resetscores", "/resetpoints", "/resetshubh", "/resetallshubh",
             "/resetevent", "/cleandummy", "/purgedummy", "/syncreferrals",
             "/recoverscores", "/restorescores", "/syncscores",
-            "/resetreferrals", "/query", "/syncbot", "/synccommands", "/sync",
+            "/resetreferrals", "/query", "/vault", "/syncbot", "/synccommands", "/sync",
             "/dropdiya", "/flashdiya", "/droptrivia", "/riddle",
             "/dropbox", "/luckybox", "/shubhbox",
             "/fixscores", "/rollbackscores", "/recoverextra",
@@ -1672,7 +1682,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/odds", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -2068,6 +2078,12 @@ async def handle_bot_message(message: Dict[str, Any]):
                 tgt = float(extra) if extra.replace(".", "", 1).isdigit() else 1.5
                 payload = {"target": tgt}
                 choice_arg = str(tgt)
+            elif g_id == "roulette":
+                payload = {"bet": extra or "red"}
+                choice_arg = payload["bet"]
+            elif g_id == "towers":
+                payload = {"floors": int(extra) if extra.isdigit() else 1}
+                choice_arg = str(payload["floors"])
             else:
                 choice_arg = extra or "play"
             try:
@@ -2465,29 +2481,37 @@ async def handle_bot_message(message: Dict[str, Any]):
         )
         return
 
-    elif text == "/vault":
+    elif (text.split() or [""])[0].split("@")[0] == "/vault":
+        # Players: use /wallet for your own balance. /vault is the admin deposit tracker (private chat only).
         if not is_admin(user_id):
-            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            await send_telegram_message(chat_id, "⛔ Admin privileges required. Use /wallet for your own balance.")
             return
-        conn = get_db_connection()
-        v = conn.execute(
-            "SELECT COALESCE(SUM(pearls_balance),0) as pb, COALESCE(SUM(tickets_balance),0) as tb, "
-            "COALESCE(SUM(pearls_locked),0) as pl, COALESCE(SUM(tickets_locked),0) as tl, "
-            "COALESCE(SUM(total_pearls_deposited),0) as pd, COALESCE(SUM(total_tickets_deposited),0) as td "
-            "FROM resource_wallets WHERE telegram_id < 900000000"
-        ).fetchone()
-        tr = conn.execute("SELECT pearls_reserve, tickets_reserve FROM house_treasury WHERE id = 1").fetchone()
-        conn.close()
-        await send_telegram_message(
-            chat_id,
-            f"🏦 <b>ADMIN VAULT OVERVIEW (/vault)</b>\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"👥 <b>User Vaults</b>: <b>{v['pb']:g} 🔮</b> | <b>{v['tb']:g} 🎟</b>\n"
-            f"🔒 <b>Locked in Bets</b>: <b>{v['pl']:g} 🔮</b> | <b>{v['tl']:g} 🎟</b>\n"
-            f"📥 <b>Total Deposited</b>: <b>{v['pd']:g} 🔮</b> | <b>{v['td']:g} 🎟</b>\n"
-            f"🏛️ <b>House Reserve</b>: <b>{tr['pearls_reserve'] if tr else 0:g} 🔮</b> | <b>{tr['tickets_reserve'] if tr else 0:g} 🎟</b>\n"
-            f"💸 <b>Withdraw Tax</b>: <b>{settings.WITHDRAW_TAX_PERCENT:g}%</b>"
-        )
+        if chat_id != user_id:
+            await send_telegram_message(chat_id, "🔒 Open me in a private chat to see the vault.")
+            return
+        from app import vault as _vault
+        _parts = text.split()
+        _sub = _parts[1].lower() if len(_parts) > 1 else "summary"
+        try:
+            if _sub in ("recent", "last"):
+                _n = int(_parts[2]) if len(_parts) > 2 and _parts[2].isdigit() else 15
+                await send_telegram_message(chat_id, _vault.format_recent_text(_vault.get_recent_deposits(_n), f"🕒 <b>LAST {min(_n, 200)} DEPOSITS</b>"))
+            elif _sub == "top":
+                await send_telegram_message(chat_id, _vault.format_top_text(_vault.get_top_depositors(10)))
+            elif _sub == "user" and len(_parts) > 2 and _parts[2].lstrip("-").isdigit():
+                _uid = int(_parts[2])
+                await send_telegram_message(chat_id, _vault.format_recent_text(_vault.get_recent_deposits(25, _uid), f"👤 <b>DEPOSITS BY</b> <code>{_uid}</code>"))
+            elif _sub == "csv":
+                await send_telegram_document(chat_id, _vault.deposits_csv(), "vault_deposits.csv", "📄 Every deposit, admin credit and withdrawal (UTC).")
+            else:
+                await send_telegram_message(chat_id, _vault.format_vault_text(_vault.get_vault_report()))
+        except Exception as _e:
+            await send_telegram_message(chat_id, f"❌ Vault error: {html.escape(str(_e))[:300]}")
+        return
+
+    elif (text.split() or [""])[0].split("@")[0] == "/odds":
+        from app.transparency import format_odds_text
+        await send_telegram_message(chat_id, format_odds_text())
         return
 
     elif text.startswith("/credit"):
@@ -3888,11 +3912,24 @@ async def handle_bot_message(message: Dict[str, Any]):
             await send_telegram_message(chat_id, "Usage:\n`/query SELECT telegram_id, points_total FROM users LIMIT 5;`\n`/query UPDATE users SET diya_wicks = 10 WHERE telegram_id = 123456;`")
             return
         
-        upper_q = query_str.upper()
-        if not (upper_q.startswith("SELECT") or upper_q.startswith("UPDATE") or upper_q.startswith("INSERT") or upper_q.startswith("DELETE")):
-            await send_telegram_message(chat_id, "⚠️ Only `SELECT`, `UPDATE`, `INSERT`, and `DELETE` queries are permitted.")
+        upper_q = query_str.upper().strip()
+        # SAFETY: one statement only; read-only by default.
+        if ";" in query_str.rstrip().rstrip(";"):
+            await send_telegram_message(chat_id, "⚠️ Only one statement per query.")
             return
-        
+        query_str = query_str.rstrip().rstrip(";")
+        is_read = upper_q.startswith("SELECT")
+        if not is_read:
+            if os.getenv("ALLOW_ADMIN_SQL_WRITE", "") != "1":
+                await send_telegram_message(chat_id, "🔒 Write queries are disabled. Use /add, /resetwicks or the admin panel. (Server owner can enable with ALLOW_ADMIN_SQL_WRITE=1.)")
+                return
+            if not (upper_q.startswith("UPDATE") or upper_q.startswith("INSERT") or upper_q.startswith("DELETE")):
+                await send_telegram_message(chat_id, "⚠️ Only SELECT, UPDATE, INSERT and DELETE are permitted.")
+                return
+            protected = ("RESOURCE_WALLETS", "WALLET_LEDGER", "HOUSE_TREASURY", "BET_MATCHES", "DEPOSIT_REQUESTS", "PLAYER_LIMITS")
+            if any(tbl in upper_q for tbl in protected):
+                await send_telegram_message(chat_id, "⛔ Money tables cannot be edited with raw SQL. Use the audited admin credit command.")
+                return
         forbidden = ["DROP", "ALTER", "ATTACH", "DETACH", "PRAGMA", "VACUUM"]
         if any(f" {kw} " in f" {upper_q} " for kw in forbidden):
             await send_telegram_message(chat_id, "⛔ Destructive keywords are blocked.")
@@ -5280,7 +5317,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             "coinflip": (
                 "🪙 <b>CYBER COINFLIP — RULES &amp; PAYOUTS</b>\n"
                 "• Pick <b>HEADS</b> or <b>TAILS</b> and stake Pearls (min 100) or Tickets (min 50).\n"
-                "• Server CSPRNG flips the coin (44% vs House Bot).\n"
+                "• Server CSPRNG flips the coin (47.5% vs House Bot).\n"
                 "• <b>Win Payout</b>: <b>1.90x</b> (+90% profit) vs Bot | <b>1.80x</b> in PvP."
             ),
             "dice": (
@@ -5333,7 +5370,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             "rps": (
                 "✊ <b>RPS CLASH — RULES &amp; PAYOUTS</b>\n"
                 "• Choose <b>Rock</b>, <b>Paper</b>, or <b>Scissors</b>.\n"
-                "• Decisive round vs House Bot (44% win chance) pays <b>1.90x</b> | PvP pays <b>1.80x</b>."
+                "• House Bot round: coinflip 47.5% pays <b>1.90x</b> | PvP pays <b>1.80x</b>. See /odds for every game."
             ),
         }
         r_txt = rules_map.get(g_id, "📜 Use /bet to browse all games. Bot wins pay up to 1.90x; PvP duels pay 1.80x.")

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ordinal Legacy · Akhand Jyoti live logo</title>
+<style>
+:root{--bg:#1a0b2e;--glow:#ffb347;--flame:#ffd36b;--clay:#c2410c;--ink:#fff4dc;--muted:#c9b8e6;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12061f}}
+:root[data-theme="dark"]{--bg:#12061f}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 50% 38%,#3b1556 0%,var(--bg) 62%);color:var(--ink);
+font-family:Georgia,"Times New Roman",serif;display:flex;align-items:center;justify-content:center}
+main{text-align:center;padding:24px;max-width:100%}
+svg{width:min(78vw,340px);height:auto;overflow:visible}
+h1{font-size:clamp(26px,7vw,40px);margin:8px 0 4px;letter-spacing:.02em;font-weight:700}
+p{margin:0;color:var(--muted);font-size:clamp(14px,4vw,17px)}
+.halo{transform-origin:200px 170px;animation:halo 4s ease-in-out infinite}
+.flame{transform-origin:200px 215px;animation:flick 1.6s ease-in-out infinite}
+.inner{transform-origin:200px 215px;animation:flick 1.1s ease-in-out infinite reverse}
+.spark{animation:rise 3.2s ease-in infinite;opacity:0}
+.s2{animation-delay:.8s}.s3{animation-delay:1.6s}.s4{animation-delay:2.3s}
+.ring{transform-origin:200px 170px;animation:spin 40s linear infinite}
+@keyframes halo{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:.95;transform:scale(1.08)}}
+@keyframes flick{0%,100%{transform:scale(1,1) skewX(0)}30%{transform:scale(.96,1.07) skewX(2deg)}60%{transform:scale(1.03,.95) skewX(-2deg)}}
+@keyframes rise{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-120px);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.spark{opacity:.7}}
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 400 330" role="img" aria-label="Animated Akhand Jyoti diya logo for Ordinal Legacy">
+<defs>
+<radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffb347" stop-opacity=".9"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
+<linearGradient id="f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff7a18"/><stop offset=".6" stop-color="#ffc23d"/><stop offset="1" stop-color="#fff2b8"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2711d"/><stop offset="1" stop-color="#8a2f08"/></linearGradient>
+</defs>
+<circle class="halo" cx="200" cy="170" r="150" fill="url(#g)"/>
+<g class="ring" fill="none" stroke="#ffb347" stroke-opacity=".5" stroke-width="2" stroke-dasharray="3 12" stroke-linecap="round">
+<circle cx="200" cy="170" r="128"/></g>
+<g class="ring" style="animation-direction:reverse;animation-duration:60s" fill="none" stroke="#ffd36b" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="1 8">
+<circle cx="200" cy="170" r="146"/></g>
+<path class="flame" d="M200 120 C228 158 236 184 200 218 C164 184 172 158 200 120Z" fill="url(#f)"/>
+<path class="inner" d="M200 160 C214 180 216 194 200 212 C184 194 186 180 200 160Z" fill="#fffbe6" opacity=".9"/>
+<circle class="spark" cx="182" cy="150" r="3" fill="#ffd36b"/>
+<circle class="spark s2" cx="220" cy="156" r="2.5" fill="#ffe9a6"/>
+<circle class="spark s3" cx="200" cy="140" r="3" fill="#ffb347"/>
+<circle class="spark s4" cx="212" cy="146" r="2" fill="#fff"/>
+<path d="M120 222 Q200 214 280 222 Q272 268 200 276 Q128 268 120 222Z" fill="url(#b)"/>
+<ellipse cx="200" cy="222" rx="80" ry="9" fill="#5a1d05"/>
+<path d="M150 242 Q200 252 250 242" stroke="#ffd36b" stroke-width="2" fill="none" stroke-linecap="round" opacity=".8"/>
+<circle cx="200" cy="258" r="4" fill="#ffd36b"/>
+</svg>
+<h1>Ordinal Legacy</h1>
+<p>Maha Deepotsav · Akhand Jyoti</p>
+</main>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import datetime
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response, Header
+from typing import Optional
 from typing import List
 from app.models import (
     AdminAddPointsRequest, AdminAddPointsResponse, RewardExportRow,
@@ -11,14 +12,14 @@ from app.database import get_db_connection, calculate_tier, get_tier_name, gener
 
 router = APIRouter(prefix="/api/admin", tags=["Admin Operations"])
 
-def check_admin(admin_id: int):
-    from app.database import get_all_admin_ids
-    if admin_id not in get_all_admin_ids():
-        raise HTTPException(status_code=403, detail="Unauthorized: Admin privileges required.")
+def check_admin(admin_id: int, authorization: Optional[str] = None, x_telegram_id: Optional[str] = None):
+    # Typing an admin id is NOT proof: the caller must hold a signed login for that admin.
+    from app.auth import require_admin_caller
+    require_admin_caller(admin_id, authorization, x_telegram_id)
 
 @router.post("/add_points", response_model=AdminAddPointsResponse)
-def api_admin_add_points(req: AdminAddPointsRequest):
-    check_admin(req.admin_telegram_id)
+def api_admin_add_points(req: AdminAddPointsRequest, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(req.admin_telegram_id, authorization, x_telegram_id)
     conn = get_db_connection()
     try:
         with conn:
@@ -51,8 +52,8 @@ def api_admin_add_points(req: AdminAddPointsRequest):
     )
 
 @router.get("/tier_distribution")
-def api_tier_distribution(admin_id: int):
-    check_admin(admin_id)
+def api_tier_distribution(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(admin_id, authorization, x_telegram_id)
     conn = get_db_connection()
     rows = conn.execute('''
         SELECT 
@@ -77,8 +78,8 @@ def api_tier_distribution(admin_id: int):
     return {"success": True, "distribution": dist}
 
 @router.get("/export_rewards", response_model=List[RewardExportRow])
-def api_export_rewards(admin_id: int):
-    check_admin(admin_id)
+def api_export_rewards(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(admin_id, authorization, x_telegram_id)
     conn = get_db_connection()
     users = conn.execute('''
         SELECT telegram_id, username, first_name, points_total, tier_level
@@ -132,8 +133,8 @@ def api_export_rewards(admin_id: int):
     return export_rows
 
 @router.get("/export_rewards_csv")
-def api_export_rewards_csv(admin_id: int):
-    rows = api_export_rewards(admin_id)
+def api_export_rewards_csv(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    rows = api_export_rewards(admin_id, authorization, x_telegram_id)
     csv_lines = ["Rank,Telegram ID,Username,First Name,Points Total,Tier Level,Tier Name,Reward Category,Reward Details"]
     for r in rows:
         uname = r.username or ""
@@ -149,8 +150,8 @@ def api_export_rewards_csv(admin_id: int):
     )
 
 @router.post("/query", response_model=AdminQueryResponse)
-def api_admin_query(req: AdminQueryRequest):
-    check_admin(req.admin_telegram_id)
+def api_admin_query(req: AdminQueryRequest, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(req.admin_telegram_id, authorization, x_telegram_id)
     raw_query = req.query.strip()
     if not raw_query:
         raise HTTPException(status_code=400, detail="Empty query provided.")
@@ -164,6 +165,15 @@ def api_admin_query(req: AdminQueryRequest):
     else:
         raise HTTPException(status_code=400, detail="Only SELECT and UPDATE queries are permitted.")
 
+    # One statement only. Writes are off by default and can never touch money tables.
+    if ";" in raw_query.rstrip().rstrip(";"):
+        raise HTTPException(status_code=400, detail="Only one statement per query.")
+    if query_type != "SELECT":
+        import os as _os
+        if _os.getenv("ALLOW_ADMIN_SQL_WRITE", "") != "1":
+            raise HTTPException(status_code=403, detail="Write queries are disabled (set ALLOW_ADMIN_SQL_WRITE=1 to enable).")
+        if any(t in upper_query for t in ("RESOURCE_WALLETS", "WALLET_LEDGER", "HOUSE_TREASURY", "BET_MATCHES", "DEPOSIT_REQUESTS", "PLAYER_LIMITS")):
+            raise HTTPException(status_code=403, detail="Money tables cannot be edited with raw SQL.")
     # Guard against destructive commands
     forbidden = ["DROP", "ALTER", "ATTACH", "DETACH", "PRAGMA", "VACUUM"]
     for keyword in forbidden:
@@ -207,8 +217,8 @@ def api_admin_query(req: AdminQueryRequest):
         raise HTTPException(status_code=400, detail=f"Database execution error: {str(e)}")
 
 @router.get("/users_by_tier", response_model=AdminTierUsersResponse)
-def api_users_by_tier(admin_id: int, tier_level: int):
-    check_admin(admin_id)
+def api_users_by_tier(admin_id: int, tier_level: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(admin_id, authorization, x_telegram_id)
     if tier_level < 0 or tier_level > 5:
         raise HTTPException(status_code=400, detail="tier_level must be between 0 and 5.")
 
@@ -255,8 +265,8 @@ def api_users_by_tier(admin_id: int, tier_level: int):
     )
 
 @router.post("/reset_wicks")
-def api_admin_reset_wicks(admin_id: int, target_telegram_id: int):
-    check_admin(admin_id)
+def api_admin_reset_wicks(admin_id: int, target_telegram_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(admin_id, authorization, x_telegram_id)
     conn = get_db_connection()
     try:
         with conn:
@@ -271,8 +281,8 @@ def api_admin_reset_wicks(admin_id: int, target_telegram_id: int):
     return {"success": True, "target_telegram_id": target_telegram_id, "wicks": settings.STAMINA_BANK_CAP, "message": "Restored full Diya Wicks."}
 
 @router.get("/stats")
-def api_admin_stats(admin_id: int):
-    check_admin(admin_id)
+def api_admin_stats(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(admin_id, authorization, x_telegram_id)
     conn = get_db_connection()
     total_users = conn.execute("SELECT COUNT(*) as c FROM users").fetchone()["c"]
     comm = conn.execute("SELECT total_sparks, target_sparks FROM community_state WHERE id = 1").fetchone()
@@ -307,8 +317,8 @@ def api_admin_stats(admin_id: int):
     }
 
 @router.post("/reset_event", response_model=AdminResetEventResponse)
-def api_admin_reset_event(req: AdminResetEventRequest):
-    check_admin(req.admin_telegram_id)
+def api_admin_reset_event(req: AdminResetEventRequest, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(req.admin_telegram_id, authorization, x_telegram_id)
     if not req.confirm:
         raise HTTPException(
             status_code=400,
@@ -325,8 +335,8 @@ def api_admin_reset_event(req: AdminResetEventRequest):
     )
 
 @router.get("/backup", response_model=AdminBackupResponse)
-def api_admin_backup(admin_id: int):
-    check_admin(admin_id)
+def api_admin_backup(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(admin_id, authorization, x_telegram_id)
     snap = generate_full_backup()
     return AdminBackupResponse(
         success=True,

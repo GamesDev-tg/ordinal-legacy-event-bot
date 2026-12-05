@@ -37,14 +37,18 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str, cha
             return False
 
         clean_name = sender_name.strip()
-        row = conn.execute(
-            "SELECT telegram_id, username, first_name FROM users WHERE LOWER(first_name) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1",
+        rows = conn.execute(
+            "SELECT telegram_id, username, first_name FROM users WHERE LOWER(first_name) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 3",
             (clean_name, clean_name.lstrip("@")),
-        ).fetchone()
-        if not row:
+        ).fetchall()
+        if len(rows) == 0:
             log.warning("No matching user in DB for sender %r (tx=%s)", clean_name, tx_id)
             return False
-
+        if len(rows) > 1:
+            # Display names are not unique. Never guess who to credit: leave it for an admin to approve by hand.
+            log.warning("AMBIGUOUS sender %r matches %d users - NOT credited, needs manual review (tx=%s)", clean_name, len(rows), tx_id)
+            return False
+        row = rows[0]
         uid = row["telegram_id"]
         col = "pearls_balance" if res_type == "pearls" else "tickets_balance"
         tot_col = "total_pearls_deposited" if res_type == "pearls" else "total_tickets_deposited"
