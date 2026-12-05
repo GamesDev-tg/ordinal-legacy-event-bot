@@ -691,7 +691,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 # 47.5% win chance -> 1.90x payout (90.25% RTP)
                 win = (secrets.randbelow(1000) < COINFLIP_WIN_PER_1000)
                 landed = choice if win else ("tails" if choice == "heads" else "heads")
-                mult = 1.90 if win else 0.0
+                mult = 1.85 if win else 0.0
                 outcome_detail = {"choice": choice, "landed": landed, "won": win}
 
             elif game_type == "dice":
@@ -713,7 +713,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 else:
                     win = roll in (2, 4, 6)
 
-                mult = 1.90 if win else 0.0
+                mult = 1.85 if win else 0.0
                 outcome_detail = {
                     "choice": mode,
                     "roll": roll,
@@ -731,10 +731,10 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 total = d1 + d2
                 if mode == "down":
                     win = total < 7
-                    mult = 1.90 if win else 0.0
+                    mult = 1.85 if win else 0.0
                 elif mode == "up":
                     win = total > 7
-                    mult = 1.90 if win else 0.0
+                    mult = 1.85 if win else 0.0
                 else:
                     win = total == 7
                     mult = 4.50 if win else 0.0

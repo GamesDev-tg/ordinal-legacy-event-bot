@@ -62,7 +62,7 @@ class Settings:
             "icon": "🔮",
             "min_deposit": 500.0,
             "min_bet": 100.0,
-            "max_bot_bet": 5000.0,
+            "max_bot_bet": 500.0,
             "starter_demo": 0.0,
         },
         "tickets": {
@@ -71,7 +71,7 @@ class Settings:
             "icon": "🎟",
             "min_deposit": 250.0,
             "min_bet": 50.0,
-            "max_bot_bet": 2500.0,
+            "max_bot_bet": 250.0,
             "starter_demo": 0.0,
         }
     }
