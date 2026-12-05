@@ -1,6 +1,6 @@
 """Register the Telegram webhook WITH a secret token (run once, from your own computer).
 
-    python scripts/set_webhook.py https://your-app.vercel.app/webhook
+    python scripts/set_webhook.py https://34.235.153.21.sslip.io/webhook
 
 Reads BOT_TOKEN (and optional WEBHOOK_SECRET) from .env. After this, Telegram sends the secret
 in every update and the server rejects anything that does not carry it.

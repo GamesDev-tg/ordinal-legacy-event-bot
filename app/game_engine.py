@@ -1,4 +1,5 @@
-import random
+import random as _random_std
+random = _random_std.SystemRandom()  # unpredictable (the default Mersenne Twister can be reverse-engineered)
 import uuid
 import secrets
 import datetime

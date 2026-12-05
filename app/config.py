@@ -5,7 +5,7 @@ class Settings:
     BOT_TOKEN: str = (os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("BOT_TOKEN") or "mock_bot_token_for_dev").strip("'\" ")
     BOT_USERNAME: str = (os.getenv("TELEGRAM_BOT_USERNAME") or os.getenv("BOT_USERNAME") or "OrdinalLegacyEventBot").strip("'\" ").lstrip("@")
     
-    _app_url = (os.getenv("MINI_APP_URL") or "https://ordinal-legacy-event-bot.vercel.app").strip("'\" ")
+    _app_url = (os.getenv("MINI_APP_URL") or "https://34.235.153.21.sslip.io").strip("'\" ")
     if "localhost" in _app_url and (os.getenv("VERCEL") or os.getenv("RENDER")):
         _app_url = "https://ordinal-legacy-event-bot.vercel.app"
     elif not _app_url.startswith("http://") and not _app_url.startswith("https://"):
@@ -62,7 +62,7 @@ class Settings:
             "icon": "🔮",
             "min_deposit": 500.0,
             "min_bet": 100.0,
-            "max_bot_bet": 500.0,
+            "max_bot_bet": 5000.0,
             "starter_demo": 0.0,
         },
         "tickets": {
@@ -71,7 +71,7 @@ class Settings:
             "icon": "🎟",
             "min_deposit": 250.0,
             "min_bet": 50.0,
-            "max_bot_bet": 250.0,
+            "max_bot_bet": 2500.0,
             "starter_demo": 0.0,
         }
     }

@@ -30,15 +30,14 @@ def _since(days: int = 1) -> str:
 
 
 def house_net_24h(conn, resource_type: str) -> float:
-    """Positive = house is up, negative = house is down (bot games, last 24h, real players only)."""
+    """Positive = house is up, negative = house is down (bot games, last 24h)."""
     key = f"net:{resource_type}"
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < 20:
         return hit[1]
     r = conn.execute(
         "SELECT COALESCE(SUM(stake - COALESCE(payout_amount, 0)), 0) AS s FROM bet_matches "
-        f"WHERE mode = 'bot' AND resource_type = ? AND status = 'finished' AND finished_at >= {_since(1)} "
-        "AND NOT (p1_id BETWEEN 900000000 AND 999999999)", (resource_type,)).fetchone()
+        f"WHERE mode = 'bot' AND resource_type = ? AND status = 'finished' AND finished_at >= {_since(1)}", (resource_type,)).fetchone()
     val = float(r["s"] or 0.0)
     _cache[key] = (time.time(), val)
     return val

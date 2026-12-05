@@ -1,5 +1,6 @@
 import os
-import random
+import random as _random_std
+random = _random_std.SystemRandom()
 import json
 import datetime
 import time
@@ -1655,7 +1656,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/resetscores", "/resetpoints", "/resetshubh", "/resetallshubh",
             "/resetevent", "/cleandummy", "/purgedummy", "/syncreferrals",
             "/recoverscores", "/restorescores", "/syncscores",
-            "/resetreferrals", "/query", "/vault", "/syncbot", "/synccommands", "/sync",
+            "/resetreferrals", "/query", "/vault", "/watch", "/syncbot", "/synccommands", "/sync",
             "/dropdiya", "/flashdiya", "/droptrivia", "/riddle",
             "/dropbox", "/luckybox", "/shubhbox",
             "/fixscores", "/rollbackscores", "/recoverextra",
@@ -2507,6 +2508,53 @@ async def handle_bot_message(message: Dict[str, Any]):
                 await send_telegram_message(chat_id, _vault.format_vault_text(_vault.get_vault_report()))
         except Exception as _e:
             await send_telegram_message(chat_id, f"❌ Vault error: {html.escape(str(_e))[:300]}")
+        return
+
+    elif (text.split() or [""])[0].split("@")[0] == "/watch":
+        # Fairness watch (admin, private chat): who wins more than the odds allow.
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        if chat_id != user_id:
+            await send_telegram_message(chat_id, "🔒 Open me in a private chat for /watch.")
+            return
+        from app import watch as _watch
+        _p = text.split()
+        _sub = _p[1].lower() if len(_p) > 1 else "top"
+        _conn = get_db_connection()
+        try:
+            if _sub in ("clear", "restrict") and len(_p) > 2 and _p[2].lstrip("-").isdigit():
+                _t = int(_p[2])
+                if _sub == "clear":
+                    with _conn:
+                        _ok = _watch.clear_flag(_conn, _t)
+                    await send_telegram_message(chat_id, f"✅ Limit removed for <code>{_t}</code>." if _ok else "ℹ️ That player had no active limit.")
+                else:
+                    with _conn:
+                        _watch.set_flag(_conn, _t, 0.0, f"manual by admin {user_id}", kind="manual")
+                    await send_telegram_message(chat_id, f"🛑 <code>{_t}</code> is now limited to the minimum bet. Undo: <code>/watch clear {_t}</code>")
+            else:
+                _days = 7
+                _lines = ["🕵️ <b>FAIRNESS WATCH</b> (last 7 days)", "z = how many standard deviations above what the odds predict. Luck alone rarely passes 3; 4.5+ is restricted automatically.", ""]
+                _only = int(_p[2]) if _sub == "user" and len(_p) > 2 and _p[2].lstrip("-").isdigit() else 0
+                for _res in ("pearls", "tickets"):
+                    _rows = _watch.analyze(_conn, _res, _days, min_bets=(1 if _only else _watch.MIN_BETS_WATCH), only_user=_only)
+                    _show = _rows[:8] if _only == 0 else _rows
+                    _lines.append(f"<b>{_res.upper()}</b>" + ("" if _show else ": no players with enough bets yet"))
+                    for _r in _show:
+                        _lines.append(f"• <code>{_r['telegram_id']}</code> {html.escape(str(_r['name']))[:18]}: {_r['bets']} bets, RTP {_r['rtp']}%, z <b>{_r['z']}</b>, big-bet z {_r['z_high']} ({_r['high_bets']} bets), profit {_r['profit']:g} → <b>{_watch.verdict(_r)}</b>")
+                for _res in ("pearls", "tickets"):
+                    for _k in _watch.skill_winners(_conn, _res, _days):
+                        _lines.append(f"🧠 <code>{_k['telegram_id']}</code> {html.escape(str(_k['name']))[:18]} wins {_k['win_rate']}% of {_k['games']} {_k['game']} games ({_res}) vs AI, profit {_k['profit']:g}: possible solver bot")
+                _fl = _watch.list_flags(_conn)
+                if _fl:
+                    _lines.append("\n🛑 <b>Limited now</b>: " + ", ".join(f"<code>{f['telegram_id']}</code>" for f in _fl) + "\nClear: <code>/watch clear ID</code>")
+                _lines.append("\n<code>/watch user ID</code> · <code>/watch restrict ID</code> · <code>/watch clear ID</code>")
+                await send_telegram_message(chat_id, "\n".join(_lines))
+        except Exception as _e:
+            await send_telegram_message(chat_id, f"❌ Watch error: {html.escape(str(_e))[:300]}")
+        finally:
+            _conn.close()
         return
 
     elif (text.split() or [""])[0].split("@")[0] == "/odds":

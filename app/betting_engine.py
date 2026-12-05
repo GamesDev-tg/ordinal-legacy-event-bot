@@ -190,10 +190,11 @@ def _fmt_amt(val: float) -> float:
     return round(float(val or 0.0), 2)
 
 def is_demo_account(telegram_id: int, username: Optional[str] = None) -> bool:
+    """Sandbox guests only. Real Telegram accounts can have 9-digit ids (900M-1B) and no username,
+    so an id range alone must NEVER mark someone as demo (that skipped house accounting and limits)."""
     if username and ("demo_" in username or "guest_" in username):
         return True
-    # Only explicit 9-digit sandbox guest IDs (900,000,000 - 999,999,999), never real 10-digit Telegram IDs
-    if 900000000 <= telegram_id <= 999999999 and (not username or username.startswith("player_9")):
+    if username and username.startswith("player_9") and 900000000 <= telegram_id <= 999999999:
         return True
     return False
 
@@ -468,6 +469,9 @@ def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, s
         "UPDATE bet_matches SET winner_id = ?, payout_amount = ?, house_fee = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?",
         (winner_id, payout, max(0.0, net_house_delta), match_id)
     )
+    if payout > stake and stake >= settings.SUPPORTED_RESOURCES[resource_type]["min_bet"] * 2:
+        from app.watch import auto_review
+        auto_review(conn, player_id, resource_type)   # big win: re-check this one player against the odds
     return payout, new_bal
 
 def _hilo_next_info(card: int, cur_mult: float = 1.0) -> Dict[str, Any]:
@@ -486,6 +490,8 @@ def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, g
             raise HTTPException(status_code=400, detail=f"Max bet for {resource_type} is {settings.SUPPORTED_RESOURCES[resource_type]['max_bot_bet']}.")
         return
     from app.risk import max_stake
+    from app.watch import check_behavior, is_restricted
+    check_behavior(conn, player_id, resource_type, stake)
     t = conn.execute("SELECT * FROM house_treasury WHERE id = 1").fetchone()
     reserve = float(t[f"{resource_type}_reserve"] or 0.0) if t else 0.0
     strict_reserve = get_system_setting("strict_bot_reserve", "0") == "1"
@@ -496,6 +502,14 @@ def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, g
             detail="The house table is rebuilding for this resource. Play PvP duels (1.80x) meanwhile, or try again soon."
         )
     limit, level = max_stake(conn, resource_type, game_type, reserve, base_limit)
+    from app.watch import soft_factor
+    sf = soft_factor(conn, player_id, resource_type)
+    if sf < 1.0:
+        limit = max(float(settings.SUPPORTED_RESOURCES[resource_type]["min_bet"]), limit * sf)
+    if is_restricted(conn, player_id):
+        limit = min(limit, float(settings.SUPPORTED_RESOURCES[resource_type]["min_bet"]))
+        if stake > limit:
+            raise HTTPException(status_code=403, detail=f"Your account is in a short fairness review: max bet is {_fmt_amt(limit)} {resource_type} until an admin clears it.")
     if stake > limit:
         note = " Table limits are lower for a little while after a big run." if level != "normal" else ""
         raise HTTPException(
@@ -691,7 +705,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 # 47.5% win chance -> 1.90x payout (90.25% RTP)
                 win = (secrets.randbelow(1000) < COINFLIP_WIN_PER_1000)
                 landed = choice if win else ("tails" if choice == "heads" else "heads")
-                mult = 1.85 if win else 0.0
+                mult = 1.90 if win else 0.0
                 outcome_detail = {"choice": choice, "landed": landed, "won": win}
 
             elif game_type == "dice":
@@ -713,7 +727,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 else:
                     win = roll in (2, 4, 6)
 
-                mult = 1.85 if win else 0.0
+                mult = 1.90 if win else 0.0
                 outcome_detail = {
                     "choice": mode,
                     "roll": roll,
@@ -731,10 +745,10 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 total = d1 + d2
                 if mode == "down":
                     win = total < 7
-                    mult = 1.85 if win else 0.0
+                    mult = 1.90 if win else 0.0
                 elif mode == "up":
                     win = total > 7
-                    mult = 1.85 if win else 0.0
+                    mult = 1.90 if win else 0.0
                 else:
                     win = total == 7
                     mult = 4.50 if win else 0.0
@@ -1517,7 +1531,7 @@ def _pick_smart_c4_ai_col(board: list) -> int:
 def _spawn_2048_tile(board: list):
     empty = [(r, c) for r in range(4) for c in range(4) if board[r][c] == 0]
     if empty:
-        r, c = random.choice(empty)
+        r, c = _SECURE_RNG.choice(empty)
         board[r][c] = 4 if secrets.randbelow(10) == 0 else 2
 
 def _init_2048_board() -> list:
@@ -1701,14 +1715,14 @@ def get_bet_leaderboard() -> Dict[str, Any]:
             '''SELECT w.telegram_id, u.first_name, u.username, w.total_pearls_won as won, w.pearls_balance as bal
                FROM resource_wallets w
                JOIN users u ON u.telegram_id = w.telegram_id
-               WHERE w.telegram_id < 900000000 AND w.total_pearls_won > 0
+               WHERE w.total_pearls_won > 0
                ORDER BY w.total_pearls_won DESC LIMIT 10'''
         ).fetchall()
         top_tickets = conn.execute(
             '''SELECT w.telegram_id, u.first_name, u.username, w.total_tickets_won as won, w.tickets_balance as bal
                FROM resource_wallets w
                JOIN users u ON u.telegram_id = w.telegram_id
-               WHERE w.telegram_id < 900000000 AND w.total_tickets_won > 0
+               WHERE w.total_tickets_won > 0
                ORDER BY w.total_tickets_won DESC LIMIT 10'''
         ).fetchall()
     finally:

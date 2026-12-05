@@ -51,7 +51,7 @@ def get_vault_report() -> Dict[str, Any]:
                 "SELECT COALESCE(SUM(amount),0) s, COUNT(*) c FROM deposit_requests WHERE status = 'pending' AND resource_type = ?", (r,)).fetchone()
             liab = conn.execute(
                 f"SELECT COALESCE(SUM({r}_balance),0) b, COALESCE(SUM({r}_locked),0) l, COALESCE(SUM(total_{r}_deposited),0) t "
-                "FROM resource_wallets WHERE telegram_id < 900000000").fetchone()
+                "FROM resource_wallets").fetchone()
             tr = conn.execute(f"SELECT {r}_reserve rs, {r}_bot_net bn, {r}_rake_earned rk FROM house_treasury WHERE id = 1").fetchone()
             deposited, withdrawn = _f(real["s"]), _f(wd["s"])
             liabilities = _f(liab["b"]) + _f(liab["l"])

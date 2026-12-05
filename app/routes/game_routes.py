@@ -33,10 +33,12 @@ def extract_telegram_id(authorization: Optional[str], x_telegram_id: Optional[st
 
     from app.bot import is_admin, is_mock_token
     auth_str = authorization if isinstance(authorization, str) else ""
-    is_guest_or_demo = (
-        ("dev_user_" in auth_str or "demo_" in auth_str) or
+    # Guest/demo bypass exists only for dev/staging. A real signed Telegram login NEVER skips group verification
+    # (the old check `user_id >= 900000000` let almost every modern Telegram account skip it).
+    from app.auth import dev_auth_allowed
+    is_guest_or_demo = dev_auth_allowed() and (
+        ("dev_user_" in auth_str) or
         (user and user["username"] and "demo_" in user["username"]) or
-        user_id >= 900000000 or
         is_mock_token()
     )
     if not user["joined_groups"] and not is_admin(user_id) and not is_guest_or_demo:

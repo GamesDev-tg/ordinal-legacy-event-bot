@@ -266,7 +266,7 @@ async def api_set_webhook(request: Request):
     if settings.BOT_TOKEN == "mock_bot_token_for_dev":
         return {"ok": True, "mock": True}
     url = f"https://api.telegram.org/bot{settings.BOT_TOKEN}/setWebhook"
-    webhook_url = "https://ordinal-legacy-event-bot.vercel.app/webhook"
+    webhook_url = os.getenv("WEBHOOK_URL", "").strip() or (settings.MINI_APP_URL.rstrip("/") + "/webhook")
     payload = {
         "url": webhook_url,
         "allowed_updates": ["message", "callback_query", "chat_member", "my_chat_member"],
