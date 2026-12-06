@@ -1910,6 +1910,8 @@ async def handle_bot_message(message: Dict[str, Any]):
         return
     
     if text.startswith("/start vote_"):
+        await send_telegram_message(chat_id, "🏁 <b>The Vote Event has ended.</b>")
+        return
         cand_raw = text.split("vote_", 1)[1].strip().split()[0]
         if cand_raw.isdigit():
             in_grp = await is_user_in_vote_group(user_id)
@@ -2220,7 +2222,9 @@ async def handle_bot_message(message: Dict[str, Any]):
         )
         return
 
-    elif text in ("/showdown", "/vote", "/event"):
+    elif text in ("/showdown", "/vote", "/event", "/votetop", "/cleanvotes"):
+        await send_telegram_message(chat_id, "🏁 <b>The Vote Event has ended.</b>")
+        return
         from app.betting_engine import get_showdown_user_summary
         sd = get_showdown_user_summary(user_id)
         vote_link = f"https://t.me/{settings.BOT_USERNAME}?start=vote_{user_id}"
