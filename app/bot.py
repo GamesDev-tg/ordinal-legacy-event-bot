@@ -2460,6 +2460,34 @@ async def handle_bot_message(message: Dict[str, Any]):
             send_bot_log_sync(f"💸 <b>[WITHDRAWAL]</b> Player <code>{user_id}</code> ({html.escape(first_name)}) | Debited: <b>{amt:g} {icon}</b> | Tax: <b>{tax:g} {icon}</b> | Net Payout: <b>{net_amt:g} {icon}</b>")
         return
 
+    elif text == "/balances":
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        conn = get_db_connection()
+        rows = conn.execute(
+            "SELECT w.telegram_id, u.first_name, u.username, w.pearls_balance, w.tickets_balance "
+            "FROM resource_wallets w LEFT JOIN users u ON u.telegram_id = w.telegram_id "
+            "WHERE NOT (w.telegram_id BETWEEN 900000000 AND 999999999) "
+            "AND (w.pearls_balance > 0 OR w.tickets_balance > 0) "
+            "ORDER BY w.pearls_balance DESC"
+        ).fetchall()
+        conn.close()
+        if not rows:
+            await send_telegram_message(chat_id, "💰 No non-zero user balances.")
+            return
+        lines = ["💰 <b>ALL NON-ZERO USER BALANCES</b>\n"]
+        tot_p, tot_t = 0.0, 0.0
+        for r in rows:
+            p, t = float(r["pearls_balance"] or 0), float(r["tickets_balance"] or 0)
+            tot_p += p
+            tot_t += t
+            uname = f"@{r['username']}" if r["username"] else html.escape(str(r["first_name"] or r["telegram_id"]))
+            lines.append(f"• <code>{r['telegram_id']}</code> ({uname}): <b>{p:g} 🔮</b> | <b>{t:g} 🎟</b>")
+        lines.append(f"\n<b>Total:</b> {tot_p:g} 🔮 | {tot_t:g} 🎟")
+        await send_telegram_message(chat_id, "\n".join(lines))
+        return
+
     elif text in ("/promoter", "/promo"):
         promo_link = f"https://t.me/{settings.BOT_USERNAME}?start=squad_{user_id}"
         conn = get_db_connection()
