@@ -5,6 +5,7 @@ import time
 import random
 import secrets
 import hashlib
+from app import games_v2
 import datetime
 from typing import Dict, Any, List, Optional, Tuple
 from fastapi import HTTPException
@@ -182,7 +183,7 @@ BOT_RTP = 0.90
 COINFLIP_WIN_PER_1000 = 475           # 47.5% x 1.90 = 90.25% RTP
 WHEEL_SEGMENTS = [0.0, 0.0, 0.3, 1.1, 1.1, 1.3, 1.5, 1.9]   # mean 0.90
 RPS_WIN_MULT = 1.70                   # win 1/3 x 1.70 + tie 1/3 x 1.00 = 90.0% RTP
-TOWERS_MULT = {1: 1.20, 2: 1.60, 3: 1.90}   # 3/4 safe per floor: 90.0% / 90.0% / 80.2%
+TOWERS_MULT = games_v2.TOWERS_MULT   # 1-6 floors, 3 of 4 doors safe per floor: ~90% RTP at every height
 ROULETTE_RED = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
 ROULETTE_EVEN_MONEY_MULT = 1.90       # 18/37 x 1.90 = 92.4% RTP (single zero wheel)
 
@@ -253,6 +254,13 @@ def get_user_wallet_summary(telegram_id: int) -> Dict[str, Any]:
     uname = u["username"] if u else None
     is_demo = is_demo_account(telegram_id, uname)
     strict_reserve = get_system_setting("strict_bot_reserve", "0") == "1"
+    from app import enchant as _enchant, risk as _risk
+    conn2 = get_db_connection()
+    try:
+        enchants = _enchant.get_balance(conn2, telegram_id)
+        bot_limits = {r_: _risk.table_state(conn2, r_, "dice")["limit"] for r_ in ("pearls", "tickets")}
+    finally:
+        conn2.close()
 
     return {
         "telegram_id": telegram_id,
@@ -270,10 +278,8 @@ def get_user_wallet_summary(telegram_id: int) -> Dict[str, Any]:
         "deposit_account_id": settings.DEPOSIT_ACCOUNT_ID,
         "deposit_account_username": settings.DEPOSIT_ACCOUNT_USERNAME,
         "withdrawals_paused": is_withdrawals_paused(),
-        "bot_limits": {
-            "pearls": _compute_max_bot_bet(t_dict.get("pearls_reserve", 0.0), "pearls", strict_reserve),
-            "tickets": _compute_max_bot_bet(t_dict.get("tickets_reserve", 0.0), "tickets", strict_reserve),
-        },
+        "enchants_balance": _fmt_amt(enchants),
+        "bot_limits": bot_limits,
         "deposits": [dict(d) for d in pending_deps],
         "ledger": [dict(l) for l in ledger],
     }
@@ -310,6 +316,9 @@ def _lock_user_stake(conn, telegram_id: int, resource_type: str, stake: float, r
     wag_col = f"total_{resource_type}_wagered"
     ensure_wallet(conn, telegram_id)
     stake = _fmt_amt(stake)
+    from app.watch import is_frozen
+    if is_frozen(conn, telegram_id):
+        raise HTTPException(status_code=403, detail="Your account is paused for a security check. Contact an admin.")
     check_player_limits(conn, telegram_id, resource_type, stake)   # player's own limits / self-exclusion
 
     # Atomic check-and-deduct: the WHERE clause makes double-spend impossible,
@@ -484,25 +493,18 @@ def _hilo_next_info(card: int, cur_mult: float = 1.0) -> Dict[str, Any]:
         info[side] = {"allowed": allowed, "win_chance": round(p * 100, 1), "pays": step if cur_mult <= 1.0 else round(min(1.90, cur_mult * step), 2)}
     return info
 
-def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, game_type: str = ""):
+def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, game_type: str = "", profit_units: Optional[float] = None):
     if is_demo_account(player_id):
         if stake > settings.SUPPORTED_RESOURCES[resource_type]["max_bot_bet"]:
             raise HTTPException(status_code=400, detail=f"Max bet for {resource_type} is {settings.SUPPORTED_RESOURCES[resource_type]['max_bot_bet']}.")
         return
-    from app.risk import max_stake
-    from app.watch import check_behavior, is_restricted
+    from app import risk
+    from app.watch import check_behavior, is_restricted, is_frozen, soft_factor
+    if is_frozen(conn, player_id):
+        raise HTTPException(status_code=403, detail="Your account is paused for a security check. Contact an admin.")
     check_behavior(conn, player_id, resource_type, stake)
-    t = conn.execute("SELECT * FROM house_treasury WHERE id = 1").fetchone()
-    reserve = float(t[f"{resource_type}_reserve"] or 0.0) if t else 0.0
-    strict_reserve = get_system_setting("strict_bot_reserve", "0") == "1"
-    base_limit = _compute_max_bot_bet(reserve, resource_type, strict_reserve)
-    if base_limit <= 0:
-        raise HTTPException(
-            status_code=400,
-            detail="The house table is rebuilding for this resource. Play PvP duels (1.80x) meanwhile, or try again soon."
-        )
-    limit, level = max_stake(conn, resource_type, game_type, reserve, base_limit)
-    from app.watch import soft_factor
+    st = risk.check_bet(conn, player_id, resource_type, stake, game_type, profit_units)
+    limit = st["limit"]
     sf = soft_factor(conn, player_id, resource_type)
     if sf < 1.0:
         limit = max(float(settings.SUPPORTED_RESOURCES[resource_type]["min_bet"]), limit * sf)
@@ -511,11 +513,8 @@ def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, g
         if stake > limit:
             raise HTTPException(status_code=403, detail=f"Your account is in a short fairness review: max bet is {_fmt_amt(limit)} {resource_type} until an admin clears it.")
     if stake > limit:
-        note = " Table limits are lower for a little while after a big run." if level != "normal" else ""
-        raise HTTPException(
-            status_code=400,
-            detail=f"Max bet on {game_type or 'this game'} right now is {_fmt_amt(limit)} {resource_type}.{note} PvP duels have no house limit."
-        )
+        note = " Table limits are lower for a little while after a big run." if st["level"] != "normal" else ""
+        raise HTTPException(status_code=400, detail=f"Max bet on {game_type or 'this game'} right now is {_fmt_amt(limit)} {resource_type}.{note} PvP duels have no house limit.")
 
 # ---------------------------------------------------------------------------
 # Deposit Management & Admin Verification
@@ -686,7 +685,16 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 raise HTTPException(status_code=409, detail="This bet was already placed. Check your bet history.")
             u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (player_id,)).fetchone()
             pname = u["first_name"] if u and u["first_name"] else f"Player_{player_id}"
-            _check_bot_bet_cap(conn, player_id, resource_type, stake, game_type)
+            pu = None
+            rbets = None
+            if game_type == "roulette":
+                rbets = games_v2.parse_roulette_bets(payload, stake)
+                pu = games_v2.roulette_profit_units(rbets, stake)
+            elif game_type == "towers":
+                try: _fl = int(payload.get("floors", 1))
+                except (TypeError, ValueError): _fl = 1
+                pu = TOWERS_MULT[max(1, min(games_v2.TOWERS_MAX, _fl))] - 1.0
+            _check_bot_bet_cap(conn, player_id, resource_type, stake, game_type, pu)
             _lock_user_stake(conn, player_id, resource_type, stake, match_id, f"Bot {game_type}")
 
             conn.execute(
@@ -823,36 +831,23 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 outcome_detail = {"player_move": p_move, "bot_move": bot_move, "won": win, "tie": tie}
 
             elif game_type == "roulette":
-                # European wheel: 37 pockets (0-36). Even-money bets lose on 0.
-                bet = str(payload.get("bet") or payload.get("choice") or "red").strip().lower()
-                alias = {"r": "red", "b": "black", "o": "odd", "e": "even", "l": "low", "h": "high", "1-18": "low", "19-36": "high"}
-                bet = alias.get(bet, bet)
-                if bet not in ("red", "black", "odd", "even", "low", "high"):
-                    bet = "red"
+                # European wheel, 37 pockets. Table bets: colours, odd/even, low/high, dozens, single numbers.
                 pocket = secrets.randbelow(37)
-                color = "green" if pocket == 0 else ("red" if pocket in ROULETTE_RED else "black")
-                if pocket == 0:
-                    win = False
-                elif bet in ("red", "black"):
-                    win = (color == bet)
-                elif bet == "odd":
-                    win = pocket % 2 == 1
-                elif bet == "even":
-                    win = pocket % 2 == 0
-                elif bet == "low":
-                    win = 1 <= pocket <= 18
-                else:
-                    win = 19 <= pocket <= 36
-                mult = ROULETTE_EVEN_MONEY_MULT if win else 0.0
-                outcome_detail = {"bet": bet, "pocket": pocket, "color": color, "won": win}
+                color = games_v2.pocket_color(pocket)
+                ret = games_v2.roulette_return(rbets, pocket)
+                mult = round(ret / stake, 4)
+                win = ret > stake
+                outcome_detail = {"pocket": pocket, "color": color, "won": win, "return": ret, "bets": [
+                    {"type": b_["type"], "number": b_["number"], "amount": b_["amount"], "won": games_v2.bet_wins(b_["type"], b_["number"] or 0, pocket)} for b_ in rbets],
+                    "bet": rbets[0]["type"] if len(rbets) == 1 else "table"}
 
             elif game_type == "towers":
-                # Choose how high to climb (1-3 floors). Each floor has 4 doors, 1 hides a trap.
+                # Choose how high to climb (1-6 floors). Each floor has 4 doors and 1 hides a trap.
                 try:
                     target_floors = int(payload.get("floors", 1))
                 except (TypeError, ValueError):
                     target_floors = 1
-                target_floors = max(1, min(3, target_floors))
+                target_floors = max(1, min(games_v2.TOWERS_MAX, target_floors))
                 cleared = 0
                 for _ in range(target_floors):
                     if secrets.randbelow(4) == 0:
@@ -898,9 +893,10 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
 # ---------------------------------------------------------------------------
 # Stateful Multi-Step Bot Games (Mines, Hi-Lo, Connect4, 2048 Sprint)
 # ---------------------------------------------------------------------------
-def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, stake: float) -> Dict[str, Any]:
+def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, stake: float, options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     _validate_resource_and_stake(resource_type, stake)
-    if game_type not in ("mines", "hilo", "connect4", "sprint2048", "ludo"):
+    options = options or {}
+    if game_type not in ("mines", "hilo", "connect4", "sprint2048", "ludo", "blackjack"):
         raise HTTPException(status_code=400, detail="Unsupported stateful game.")
 
     match_id = "BET-" + str(uuid.uuid4())[:10].upper()
@@ -909,14 +905,20 @@ def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, 
         with conn:
             u = conn.execute("SELECT first_name FROM users WHERE telegram_id = ?", (player_id,)).fetchone()
             pname = u["first_name"] if u and u["first_name"] else f"Player_{player_id}"
-            _check_bot_bet_cap(conn, player_id, resource_type, stake, game_type)
+            try: _mc = int(options.get("mines", 5))
+            except (TypeError, ValueError): _mc = 5
+            _mc = max(games_v2.MINES_MIN, min(games_v2.MINES_MAX, _mc))
+            _pu = {"mines": games_v2.MINES_CAP - 1.0, "blackjack": games_v2.BJ_WIN * 2 - 1.0}.get(game_type)
+            _check_bot_bet_cap(conn, player_id, resource_type, stake, game_type, _pu)
             _lock_user_stake(conn, player_id, resource_type, stake, match_id, f"Bot {game_type}")
 
             state = {}
             if game_type == "mines":
-                # 25 tiles, 6 hidden mines -> cashout multipliers: 1 hit = 1.2x, 2 = 1.5x, 3 = 1.9x
-                mine_positions = _SECURE_RNG.sample(range(25), 6)
-                state = {"mines": mine_positions, "revealed": [], "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.20, 1.50, 1.90]}
+                # 25 tiles, 3-12 hidden mines (player's choice). Multiplier follows the true odds x 90%, capped at 5x.
+                mine_positions = _SECURE_RNG.sample(range(25), _mc)
+                state = {"mines": mine_positions, "count": _mc, "revealed": [], "busted": False, "mult": 1.0}
+            elif game_type == "blackjack":
+                state = games_v2.bj_deal()
             elif game_type == "hilo":
                 card = secrets.randbelow(13) + 1
                 state = {"current_card": card, "hits": 0, "busted": False, "mult": 1.0, "tier_mults": [1.0, 1.35, 1.90], "history": [card], "next": _hilo_next_info(card)}
@@ -952,6 +954,12 @@ def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, 
                 (match_id, game_type, resource_type, stake, player_id, pname, json.dumps(state))
             )
 
+            if game_type == "blackjack" and state.get("done"):
+                payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, state["mult"], "blackjack")
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                return {"success": True, "match_id": match_id, "game_type": game_type, "mode": "bot", "resource_type": resource_type,
+                        "stake": _fmt_amt(stake), "finished": True, "won": payout > stake, "multiplier": state["mult"], "payout": payout,
+                        "new_balance": new_bal, "public_state": _sanitize_state_for_client(game_type, state)}
             return {
                 "success": True,
                 "match_id": match_id,
@@ -966,15 +974,23 @@ def start_stateful_bot_game(player_id: int, game_type: str, resource_type: str, 
 
 def _sanitize_state_for_client(game_type: str, state: dict, reveal_all: bool = False) -> dict:
     if game_type == "mines":
+        cnt = int(state.get("count", 6))
+        hits = len(state.get("revealed", []))
         out = {
             "revealed": state.get("revealed", []),
             "busted": state.get("busted", False),
             "mult": state.get("mult", 1.0),
-            "hits": len(state.get("revealed", []))
+            "hits": hits,
+            "count": cnt,
+            "next_mult": games_v2.mines_mult(cnt, hits + 1) if hits < games_v2.MINES_TILES - cnt else None,
+            "ladder": games_v2.mines_ladder(cnt),
+            "cap": games_v2.MINES_CAP,
         }
         if reveal_all or state.get("busted"):
             out["mines"] = state.get("mines", [])
         return out
+    if game_type == "blackjack":
+        return games_v2.bj_public(state)
     return state
 
 def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -994,31 +1010,64 @@ def action_stateful_bot_game(player_id: int, match_id: str, payload: Dict[str, A
             act = str(payload.get("action", "")).lower()
 
             if game_type == "mines":
+                cnt = int(state.get("count", 6))
                 if act == "cashout":
                     hits = len(state["revealed"])
                     if hits == 0:
                         raise HTTPException(status_code=400, detail="Reveal at least 1 safe tile before cashing out.")
-                    mult = state["tier_mults"][min(hits, 3)]
+                    mult = games_v2.mines_mult(cnt, hits)
                     payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "mines")
-                    return {"success": True, "finished": True, "won": True, "multiplier": mult, "payout": payout, "new_balance": new_bal, "public_state": _sanitize_state_for_client("mines", state, True)}
+                    return {"success": True, "finished": True, "won": True, "multiplier": mult, "payout": payout, "new_balance": new_bal,
+                            "public_state": _sanitize_state_for_client("mines", state, reveal_all=True)}
                 tile = int(payload.get("tile", -1))
-                if tile < 0 or tile >= 25 or tile in state["revealed"]:
+                if tile < 0 or tile >= games_v2.MINES_TILES or tile in state["revealed"]:
                     raise HTTPException(status_code=400, detail="Invalid tile.")
                 if tile in state["mines"]:
                     state["busted"] = True
                     state["mult"] = 0.0
                     conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
                     payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 0.0, "mines")
-                    return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": _sanitize_state_for_client("mines", state, True)}
+                    ps = _sanitize_state_for_client("mines", state, reveal_all=True); ps["hit_tile"] = tile
+                    return {"success": True, "finished": True, "won": False, "multiplier": 0.0, "payout": payout, "new_balance": new_bal, "public_state": ps}
                 state["revealed"].append(tile)
                 hits = len(state["revealed"])
-                state["mult"] = state["tier_mults"][min(hits, 3)]
-                if hits >= 3:
-                    conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
-                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, 1.90, "mines")
-                    return {"success": True, "finished": True, "won": True, "multiplier": 1.90, "payout": payout, "new_balance": new_bal, "public_state": _sanitize_state_for_client("mines", state, True)}
+                mult = games_v2.mines_mult(cnt, hits)
+                state["mult"] = mult
                 conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                if mult >= games_v2.MINES_CAP or hits >= games_v2.MINES_TILES - cnt:
+                    payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake, mult, "mines")
+                    return {"success": True, "finished": True, "won": True, "multiplier": mult, "payout": payout, "new_balance": new_bal,
+                            "auto_cashout": True, "public_state": _sanitize_state_for_client("mines", state, reveal_all=True)}
                 return {"success": True, "finished": False, "public_state": _sanitize_state_for_client("mines", state)}
+
+            elif game_type == "blackjack":
+                if state.get("done"):
+                    raise HTTPException(status_code=400, detail="This hand is already finished.")
+                stake_total = stake
+                if act == "double":
+                    if len(state["player"]) != 2 or state.get("doubled"):
+                        raise HTTPException(status_code=400, detail="You can only double on your first two cards.")
+                    _lock_user_stake(conn, player_id, resource_type, stake, match_id, "Blackjack double")
+                    stake_total = _fmt_amt(stake * 2)
+                    state["doubled"] = True
+                    conn.execute("UPDATE bet_matches SET stake = ? WHERE id = ?", (stake_total, match_id))
+                    games_v2.bj_hit(state)
+                    if not state["done"]:
+                        games_v2.bj_stand(state)
+                elif act == "hit":
+                    games_v2.bj_hit(state)
+                    if not state["done"] and games_v2.hand_value(state["player"])[0] == 21:
+                        games_v2.bj_stand(state)
+                elif act == "stand":
+                    games_v2.bj_stand(state)
+                else:
+                    raise HTTPException(status_code=400, detail="Choose hit, stand or double.")
+                conn.execute("UPDATE bet_matches SET state_json = ? WHERE id = ?", (json.dumps(state), match_id))
+                if not state["done"]:
+                    return {"success": True, "finished": False, "public_state": _sanitize_state_for_client("blackjack", state)}
+                payout, new_bal = _settle_bot_match(conn, match_id, player_id, resource_type, stake_total, state["mult"], "blackjack")
+                return {"success": True, "finished": True, "won": payout > stake_total, "multiplier": state["mult"], "payout": payout,
+                        "new_balance": new_bal, "stake_total": stake_total, "public_state": _sanitize_state_for_client("blackjack", state)}
 
             elif game_type == "hilo":
                 if act == "cashout":
@@ -1864,6 +1913,9 @@ def transfer_player_tip(sender_id: int, recipient_id: int, resource_type: str, a
             ru = conn.execute("SELECT telegram_id FROM users WHERE telegram_id = ?", (recipient_id,)).fetchone()
             if not ru:
                 raise HTTPException(status_code=404, detail="Recipient must /start the bot first before receiving tips.")
+            from app.watch import is_frozen
+            if is_frozen(conn, sender_id) or is_frozen(conn, recipient_id):
+                raise HTTPException(status_code=403, detail="Tips are paused for this account (security check).")
             ensure_wallet(conn, sender_id)
             ensure_wallet(conn, recipient_id)
             # Atomic debit: only succeeds if the sender really has the funds right now,

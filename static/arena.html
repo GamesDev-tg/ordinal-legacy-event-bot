@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1117">
+<title>Ordinal Arena</title>
+<link rel="stylesheet" href="/static/css/arena.css?v=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="who"><div class="avatar" id="avatar">A</div><div><b id="who">Player</b><span class="hint" id="whoSub">Ordinal Arena</span></div></div>
+    <div class="pills" id="pills">
+      <button class="pill" data-res="pearls" aria-label="Use pearls">🔮 <b id="bPearls">0</b></button>
+      <button class="pill" data-res="tickets" aria-label="Use tickets">🎟 <b id="bTickets">0</b></button>
+      <span class="pill dim" title="Enchants">✨ <b id="bEnch">0</b></span>
+    </div>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <main id="view"></main>
+  <nav class="tabs" id="tabs">
+    <a href="#lobby" data-tab="lobby"><i>🎮</i><span>Games</span></a>
+    <a href="#convert" data-tab="convert"><i>✨</i><span>Convert</span></a>
+    <a href="#odds" data-tab="odds"><i>📊</i><span>Odds</span></a>
+    <a href="#me" data-tab="me"><i>👤</i><span>Me</span></a>
+  </nav>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="modal" class="modal" hidden><div class="sheet" id="sheet"></div></div>
+<script src="/static/js/arena_games.js?v=1"></script>
+<script src="/static/js/arena_games2.js?v=1"></script>
+<script src="/static/js/arena_games3.js?v=1"></script>
+<script src="/static/js/arena.js?v=1"></script>
+</body>
+</html>

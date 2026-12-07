@@ -347,6 +347,13 @@ static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
+@app.get("/arena")
+def serve_arena():
+    p = os.path.join(static_dir, "arena.html")
+    if os.path.exists(p):
+        return FileResponse(p, headers={"Cache-Control": "no-cache"})
+    return {"message": "arena.html missing"}
+
 @app.get("/")
 def serve_index():
     index_path = os.path.join(static_dir, "index.html")

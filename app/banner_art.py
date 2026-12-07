@@ -116,38 +116,33 @@ def _crash(draw, cx, cy, out, is_final, fi, prog, border, won):
 
 
 def _towers(draw, cx, cy, out, is_final, fi, prog, border):
-    target = int(out.get("floors_target", 1))
+    target = max(1, min(6, int(out.get("floors_target", 1))))
     cleared = int(out.get("floors_cleared", 0))
     rng = random.Random(f"{target}-{cleared}-{out.get('won')}")
     shown = target if is_final else int(prog * (target + 1))
-    dw, dh, gap = 38, 30, 6
+    n = target
+    row_h = 130 / n
+    dh = int(min(30, row_h - 6)); dw, gap = 38, 6
     left = cx - (4 * dw + 3 * gap) / 2
-    for f in range(3):                       # floor 1 at the bottom
-        y = 252 - f * 44
-        active = f < target
+    for f in range(n):                       # floor 1 at the bottom
+        y = 258 - f * row_h
         trap_at = rng.randrange(4)
         pick = rng.choice([i for i in range(4) if i != trap_at])
         for d in range(4):
             x = left + d * (dw + gap)
-            fill, ol = "#1F2937", "#374151"
-            mark = None
-            if active and f < shown:
+            fill, ol, mark = "#312E81", "#6366F1", None
+            if f < shown:
                 if f < cleared:
-                    if d == pick: fill, ol, mark = "#065F46", "#34D399", "ok"
-                elif f == cleared and not out.get("won"):
-                    if d == trap_at: fill, ol, mark = "#7F1D1D", "#F87171", "x"
-                    else: fill, ol = "#312E81", "#6366F1"
-                else:
-                    fill, ol = "#312E81", "#6366F1"
-            elif active:
-                fill, ol = "#312E81", "#6366F1"
-            draw.rounded_rectangle([x, y - dh, x + dw, y], radius=7, fill=fill, outline=ol, width=2)
+                    fill, ol, mark = ("#065F46", "#34D399", "ok") if d == pick else ("#312E81", "#6366F1", None)
+                elif f == cleared and not out.get("won") and d == trap_at:
+                    fill, ol, mark = "#7F1D1D", "#F87171", "x"
+            draw.rounded_rectangle([x, y - dh, x + dw, y], radius=6, fill=fill, outline=ol, width=2)
             if mark == "ok":
-                draw.line([(x + 10, y - 15), (x + 17, y - 8), (x + 29, y - 23)], fill="#A7F3D0", width=4)
+                draw.line([(x + 10, y - dh * 0.5), (x + 17, y - dh * 0.25), (x + 29, y - dh * 0.75)], fill="#A7F3D0", width=3)
             elif mark == "x":
-                draw.line([(x + 11, y - 22), (x + 27, y - 8)], fill="#FECACA", width=4)
-                draw.line([(x + 11, y - 8), (x + 27, y - 22)], fill="#FECACA", width=4)
-        _label(draw, (left - 12, y - dh / 2), str(f + 1), "#94A3B8" if active else "#475569", 11)
+                draw.line([(x + 11, y - dh * 0.8), (x + 27, y - dh * 0.2)], fill="#FECACA", width=3)
+                draw.line([(x + 11, y - dh * 0.2), (x + 27, y - dh * 0.8)], fill="#FECACA", width=3)
+        _label(draw, (left - 12, y - dh / 2), str(f + 1), "#94A3B8", 10)
     _label(draw, (cx, 276), f"CLIMBED {cleared}/{target} FLOORS" if is_final else "CLIMBING...", border if is_final else "#C7D2FE", 11)
 
 

@@ -387,8 +387,9 @@ def _build_bet_games_keyboard(user_id: int, is_private: bool = False) -> Dict[st
         if is_private
         else {"text": "🎁 Free Pearls (Watch Ads)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
     )
+    arena_row = ([[{"text": "🎰 ARENA: Blackjack, Roulette & every game", "web_app": {"url": settings.MINI_APP_URL.rstrip("/") + "/arena"}}]] if is_private else [])
     return {
-        "inline_keyboard": [
+        "inline_keyboard": arena_row + [
             [{"text": "🪙 Coinflip", "callback_data": "bet_menu:coinflip"}, {"text": "🎲 Dice 1d6", "callback_data": "bet_menu:dice"}],
             [{"text": "7️⃣ 7UP (2d6)", "callback_data": "bet_menu:7up"}, {"text": "🎯 Live Dart", "callback_data": "bet_menu:dart"}],
             [{"text": "🎰 Lucky Slots", "callback_data": "bet_menu:slots"}, {"text": "🚀 Crash", "callback_data": "bet_menu:crash"}],
@@ -1637,7 +1638,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/gifts", "/gift", "/clash", "/gharanaclash",
             "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
             "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
-            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/odds", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+            "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/odds", "/play", "/casino", "/blackjack", "/21", "/roulette", "/convert", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
         }
         ADMIN_COMMANDS = {
             "/admin", "/adminhelp", "/admins", "/addadmin", "/deladmin",
@@ -1656,7 +1657,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "/resetscores", "/resetpoints", "/resetshubh", "/resetallshubh",
             "/resetevent", "/cleandummy", "/purgedummy", "/syncreferrals",
             "/recoverscores", "/restorescores", "/syncscores",
-            "/resetreferrals", "/query", "/vault", "/watch", "/syncbot", "/synccommands", "/sync",
+            "/resetreferrals", "/query", "/vault", "/watch", "/trace", "/freeze", "/unfreeze", "/clawback", "/syncbot", "/synccommands", "/sync",
             "/dropdiya", "/flashdiya", "/droptrivia", "/riddle",
             "/dropbox", "/luckybox", "/shubhbox",
             "/fixscores", "/rollbackscores", "/recoverextra",
@@ -1683,7 +1684,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "/duel", "/dice", "/rps", "/flip", "/coin", "/arcade",
                 "/ludo", "/ludogame", "/c4", "/connect4", "/2048", "/game2048", "/play2048", "/satoshis", "/satoshi2048", "/wordle",
                 "/setfestival", "/switchfestival", "/festival", "/festivals",
-                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/odds", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
+                "/bet", "/b", "/arena", "/wheel", "/crash", "/mines", "/hilo", "/7up", "/dart", "/slots", "/tip", "/betlb", "/odds", "/play", "/casino", "/blackjack", "/21", "/roulette", "/convert", "/earn", "/ads", "/showdown", "/vote", "/votetop", "/cleanvotes", "/promoter", "/promo", "/wallet", "/balance", "/bal", "/w", "/profile", "/deposit", "/dep", "/withdraw"
             }
             if cmd_head not in ALL_KNOWN_BOT_COMMANDS:
                 # Silently ignore commands intended for other bots or group admins (/price, /ban, /buy, etc.)
@@ -1910,8 +1911,6 @@ async def handle_bot_message(message: Dict[str, Any]):
         return
     
     if text.startswith("/start vote_"):
-        await send_telegram_message(chat_id, "🏁 <b>The Vote Event has ended.</b>")
-        return
         cand_raw = text.split("vote_", 1)[1].strip().split()[0]
         if cand_raw.isdigit():
             in_grp = await is_user_in_vote_group(user_id)
@@ -2222,9 +2221,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         )
         return
 
-    elif text in ("/showdown", "/vote", "/event", "/votetop", "/cleanvotes"):
-        await send_telegram_message(chat_id, "🏁 <b>The Vote Event has ended.</b>")
-        return
+    elif text in ("/showdown", "/vote", "/event"):
         from app.betting_engine import get_showdown_user_summary
         sd = get_showdown_user_summary(user_id)
         vote_link = f"https://t.me/{settings.BOT_USERNAME}?start=vote_{user_id}"
@@ -2427,6 +2424,19 @@ async def handle_bot_message(message: Dict[str, Any]):
             except ValueError:
                 await send_telegram_message(chat_id, "❌ Invalid amount.")
                 return
+            _g = get_db_connection()
+            try:
+                from app.watch import is_frozen as _isf
+                from app import risk as _risk
+                if _isf(_g, user_id):
+                    await send_telegram_message(chat_id, "🧊 Your account is paused for a security check. Contact an admin.")
+                    return
+                _okw, _why = _risk.withdrawals_open(_g, r_arg)
+                if not _okw:
+                    await send_telegram_message(chat_id, f"⏸️ {_why}")
+                    return
+            finally:
+                _g.close()
             min_w = 500.0 if r_arg == "pearls" else 250.0
             if amt < min_w:
                 await send_telegram_message(chat_id, f"❌ Minimum withdrawal is <b>{min_w:g}</b> {r_arg}.")
@@ -2458,34 +2468,6 @@ async def handle_bot_message(message: Dict[str, Any]):
                 f"🏦 {settings.DEPOSIT_ACCOUNT_USERNAME} will settle your net payout."
             )
             send_bot_log_sync(f"💸 <b>[WITHDRAWAL]</b> Player <code>{user_id}</code> ({html.escape(first_name)}) | Debited: <b>{amt:g} {icon}</b> | Tax: <b>{tax:g} {icon}</b> | Net Payout: <b>{net_amt:g} {icon}</b>")
-        return
-
-    elif text == "/balances":
-        if not is_admin(user_id):
-            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
-            return
-        conn = get_db_connection()
-        rows = conn.execute(
-            "SELECT w.telegram_id, u.first_name, u.username, w.pearls_balance, w.tickets_balance "
-            "FROM resource_wallets w LEFT JOIN users u ON u.telegram_id = w.telegram_id "
-            "WHERE NOT (w.telegram_id BETWEEN 900000000 AND 999999999) "
-            "AND (w.pearls_balance > 0 OR w.tickets_balance > 0) "
-            "ORDER BY w.pearls_balance DESC"
-        ).fetchall()
-        conn.close()
-        if not rows:
-            await send_telegram_message(chat_id, "💰 No non-zero user balances.")
-            return
-        lines = ["💰 <b>ALL NON-ZERO USER BALANCES</b>\n"]
-        tot_p, tot_t = 0.0, 0.0
-        for r in rows:
-            p, t = float(r["pearls_balance"] or 0), float(r["tickets_balance"] or 0)
-            tot_p += p
-            tot_t += t
-            uname = f"@{r['username']}" if r["username"] else html.escape(str(r["first_name"] or r["telegram_id"]))
-            lines.append(f"• <code>{r['telegram_id']}</code> ({uname}): <b>{p:g} 🔮</b> | <b>{t:g} 🎟</b>")
-        lines.append(f"\n<b>Total:</b> {tot_p:g} 🔮 | {tot_t:g} 🎟")
-        await send_telegram_message(chat_id, "\n".join(lines))
         return
 
     elif text in ("/promoter", "/promo"):
@@ -2534,6 +2516,19 @@ async def handle_bot_message(message: Dict[str, Any]):
             elif _sub == "user" and len(_parts) > 2 and _parts[2].lstrip("-").isdigit():
                 _uid = int(_parts[2])
                 await send_telegram_message(chat_id, _vault.format_recent_text(_vault.get_recent_deposits(25, _uid), f"👤 <b>DEPOSITS BY</b> <code>{_uid}</code>"))
+            elif _sub == "set" and len(_parts) > 3 and _parts[2].lower()[:1] in ("p", "t") and _parts[3].replace(".", "", 1).isdigit():
+                from app.database import set_system_setting as _sss
+                from app import risk as _risk
+                _res = "pearls" if _parts[2].lower().startswith("p") else "tickets"
+                _c2 = get_db_connection()
+                try:
+                    _lid = _c2.execute("SELECT COALESCE(MAX(id),0) FROM wallet_ledger").fetchone()[0]
+                finally:
+                    _c2.close()
+                _sss(f"holdings_{_res}", str(float(_parts[3])))
+                _sss(f"holdings_{_res}_lid", str(int(_lid)))
+                _risk.clear_cache()
+                await send_telegram_message(chat_id, f"✅ Vault anchor set: real {_res} in the deposit account = <b>{float(_parts[3]):g}</b>. New deposits and withdrawals are added automatically. Check <code>/vault</code>.")
             elif _sub == "csv":
                 await send_telegram_document(chat_id, _vault.deposits_csv(), "vault_deposits.csv", "📄 Every deposit, admin credit and withdrawal (UTC).")
             else:
@@ -2587,6 +2582,85 @@ async def handle_bot_message(message: Dict[str, Any]):
             await send_telegram_message(chat_id, f"❌ Watch error: {html.escape(str(_e))[:300]}")
         finally:
             _conn.close()
+        return
+
+    elif (text.split() or [""])[0].split("@")[0].lower() in ("/play", "/casino", "/blackjack", "/21") or (text.split() or [""])[0].split("@")[0].lower() == "/roulette" and len(text.split()) == 1:
+        _first = text.split()[0].split("@")[0].lower()
+        _hash = {"/blackjack": "#blackjack", "/21": "#blackjack", "/roulette": "#roulette"}.get(_first, "")
+        _base = settings.MINI_APP_URL.rstrip("/") + "/arena"
+        _kb = {"inline_keyboard": [
+            [{"text": "🎰 Open Arena", "web_app": {"url": _base + _hash}}],
+            [{"text": "🃏 Blackjack", "web_app": {"url": _base + "#blackjack"}}, {"text": "🎡 Roulette", "web_app": {"url": _base + "#roulette"}}],
+            [{"text": "✨ Converter", "web_app": {"url": _base + "#convert"}}, {"text": "📊 True odds", "web_app": {"url": _base + "#odds"}}],
+        ]}
+        await send_telegram_message(chat_id, "🎰 <b>ORDINAL ARENA</b>\nBlackjack, roulette with colour bets, dice, crash, mines and more, in one app. Every game shows its true odds before you play.", _kb)
+        return
+
+    elif (text.split() or [""])[0].split("@")[0].lower() == "/convert":
+        from app import enchant as _enc
+        _p = text.split()
+        if len(_p) < 3 or _p[1].lower()[:1] not in ("p", "t") or not _p[2].replace(".", "", 1).isdigit():
+            _w = get_db_connection()
+            try:
+                _row = _w.execute("SELECT pearls_balance, tickets_balance FROM resource_wallets WHERE telegram_id = ?", (user_id,)).fetchone()
+                _eb = _enc.get_balance(_w, user_id)
+            finally:
+                _w.close()
+            await send_telegram_message(chat_id,
+                "✨ <b>ENCHANT CONVERTER</b> (one way, cannot be reversed)\n"
+                f"• 🔮 <b>{_enc.RATES['pearls']}</b> pearls = 1 ✨ enchant\n• 🎟 <b>{_enc.RATES['tickets']}</b> tickets = 1 ✨ enchant\n\n"
+                f"Your wallet: 🔮 {(_row['pearls_balance'] if _row else 0):g} · 🎟 {(_row['tickets_balance'] if _row else 0):g} · ✨ {_eb:g}\n\n"
+                "Example: <code>/convert p 800</code> → 10 ✨   |   <code>/convert t 400</code> → 10 ✨")
+            return
+        _r = "pearls" if _p[1].lower().startswith("p") else "tickets"
+        _amt = float(_p[2])
+        try:
+            _pv = _enc.preview(_r, _amt)
+        except Exception as _e:
+            await send_telegram_message(chat_id, f"❌ {getattr(_e, 'detail', str(_e))}")
+            return
+        if _pv["enchants"] < 1:
+            await send_telegram_message(chat_id, f"❌ You need at least {_pv['rate']} {_r} for 1 ✨.")
+            return
+        await send_telegram_message(chat_id,
+            f"✨ <b>Confirm conversion</b>\n{_pv['cost']:g} {_enc.ICON[_r]} → <b>{_pv['enchants']} ✨</b> enchants\n⚠️ This is <b>one-way</b>: enchants cannot be turned back.",
+            {"inline_keyboard": [[{"text": f"✅ Convert {_pv['cost']:g} {_enc.ICON[_r]}", "callback_data": f"cnv_ok:{_r[0]}:{int(_pv['cost'])}"}, {"text": "Cancel", "callback_data": "noop"}]]})
+        return
+
+    elif (text.split() or [""])[0].split("@")[0].lower() in ("/freeze", "/unfreeze", "/trace", "/clawback"):
+        if not is_admin(user_id):
+            await send_telegram_message(chat_id, "⛔ Admin privileges required.")
+            return
+        if chat_id != user_id:
+            await send_telegram_message(chat_id, "🔒 Use this in a private chat with me.")
+            return
+        from app import forensics as _fx, watch as _watch
+        _p = text.split()
+        _cmd = _p[0].split("@")[0].lower()
+        if len(_p) < 2 or not _p[1].lstrip("-").isdigit():
+            await send_telegram_message(chat_id, f"Usage: <code>{_cmd} ID</code>" + (" (ID = ledger number shown by /trace)" if _cmd == "/clawback" else " (ID = player Telegram id)"))
+            return
+        _n = int(_p[1])
+        _c = get_db_connection()
+        try:
+            if _cmd == "/trace":
+                await send_telegram_message(chat_id, _fx.format_trace(_fx.trace_user(_c, _n)))
+            elif _cmd == "/freeze":
+                with _c:
+                    _watch.set_flag(_c, _n, 0.0, f"freeze by admin {user_id}", kind="freeze")
+                await send_telegram_message(chat_id, f"🧊 <code>{_n}</code> is frozen: no bets, tips, conversions or withdrawals. Undo: <code>/unfreeze {_n}</code>")
+            elif _cmd == "/unfreeze":
+                with _c:
+                    _ok = _watch.clear_flag(_c, _n)
+                await send_telegram_message(chat_id, f"✅ <code>{_n}</code> unfrozen." if _ok else "ℹ️ That player was not frozen.")
+            else:
+                with _c:
+                    _r = _fx.clawback(_c, _n, user_id)
+                await send_telegram_message(chat_id, f"↩️ Reversed ledger <code>#{_n}</code>: took back <b>{_r['taken_back']:g}</b> {_r['resource']} from <code>{_r['uid']}</code> (credit was {_r['credit']:g}, shortfall {_r['shortfall']:g}). New balance {_r['new_balance']:g}.")
+        except Exception as _e:
+            await send_telegram_message(chat_id, f"❌ {html.escape(str(getattr(_e, 'detail', _e)))[:300]}")
+        finally:
+            _c.close()
         return
 
     elif (text.split() or [""])[0].split("@")[0] == "/odds":
@@ -5457,6 +5531,17 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         await send_telegram_message(chat_id, r_txt, {"inline_keyboard": [[{"text": f"🎮 Play {g_id.upper()}", "callback_data": f"bet_menu:{g_id}"}, {"text": "⬅️ All Games", "callback_data": "bet_menu:all"}]]})
         return
 
+    if action == "cnv_ok":
+        if len(parts) >= 3:
+            try:
+                from app import enchant as _enc
+                _r = "pearls" if parts[1] == "p" else "tickets"
+                _res = _enc.convert(user_id, _r, float(parts[2]))
+                await send_telegram_message(chat_id, f"✅ {_res['message']}\nWallet: {_enc.ICON[_r]} {_res['new_balance']:g} · ✨ {_res['enchants_balance']:g}")
+            except Exception as e:
+                await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
+        return
+
     if action == "bet_mines_start":
         if len(parts) >= 4:
             res_t = "pearls" if parts[2] == "p" else "tickets"
@@ -5478,8 +5563,8 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 _sent_m = await send_telegram_message(
                     chat_id,
                     f"💣 <b>LIVE CYBER MINES ({mid})</b>\n"
-                    f"• Stake: <b>{amt:g} {icon}</b> | Hidden Mines: <b>6</b>\n"
-                    f"• Gems Found: <b>0/3</b> | Next: <b>1.20x → 1.50x → 1.90x</b>\n\n"
+                    f"• Stake: <b>{amt:g} {icon}</b> | Hidden Mines: <b>{st['public_state']['count']}</b> of 25 tiles\n"
+                    f"• Gems Found: <b>0</b> | Next gem pays: <b>{st['public_state']['next_mult']}x</b> (max {st['public_state']['cap']:g}x)\n\n"
                     f"<i>Tap a tile below to uncover a 💎 Gem!</i>",
                     {"inline_keyboard": grid_rows}
                 )
@@ -5523,14 +5608,14 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     ])
                     txt = (
                         f"{'🎉 <b>MINES VICTORY!</b>' if won else '💥 <b>BOOM! HIT A MINE</b>'} (<code>{mid}</code>)\n"
-                        f"• Gems Cleared: <b>{hits}/3</b> | Multiplier: <b>{res.get('multiplier', 0)}x</b>\n"
+                        f"• Gems Cleared: <b>{hits}</b> | Multiplier: <b>{res.get('multiplier', 0)}x</b>{' (auto cash-out at the cap)' if res.get('auto_cashout') else ''}\n"
                         f"• Payout: <b>{res.get('payout', 0)}</b> | 💰 New Balance: <b>{res.get('new_balance')}</b>"
                     )
                 else:
                     grid_rows.append([{"text": f"💰 CASHOUT NOW ({mult}x)", "callback_data": f"bet_mines_cash:{user_id}:{mid}"}])
                     txt = (
                         f"💣 <b>LIVE CYBER MINES ({mid})</b>\n"
-                        f"• Gems Found: <b>{hits}/3</b> | Current Multiplier: <b>{mult}x</b>\n"
+                        f"• Gems Found: <b>{hits}</b> | Current Multiplier: <b>{mult}x</b> | Next gem: <b>{ps.get('next_mult')}x</b>\n"
                         f"<i>Pick another tile for higher multiplier or tap Cashout!</i>"
                     )
                 if msg_id:

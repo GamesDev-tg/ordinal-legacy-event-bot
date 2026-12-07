@@ -17,28 +17,32 @@ EXCLUSION_CHOICES_DAYS = (1, 7, 30)
 _ODDS: List[Dict[str, Any]] = [
     {"id": "dice", "name": "High-Low & Odd-Even Dice", "win_chance": 50.0, "payout": 1.90, "rtp": 95.0,
      "note": "Fair 1d6. High 4-6, Low 1-3, Odd, Even."},
-    {"id": "mines", "name": "Cyber Mines", "win_chance": "76 / 57 / 42", "payout": "1.2x / 1.5x / 1.9x", "rtp": "91.2 / 85.5 / 80.0",
-     "note": "Win chance and return for cashing out after 1 / 2 / 3 safe tiles. Cashing out early is best."},
+    {"id": "mines", "name": "Cyber Mines", "win_chance": "depends on mines", "payout": "up to 5x", "rtp": "90% at every cash-out",
+     "note": "Pick 3-12 mines on a 25-tile board and reveal as many safe tiles as you like. Each safe tile pays the true odds x 90%, capped at 5x (the hand then cashes out for you)."},
     {"id": "coinflip", "name": "Cyber Coinflip", "win_chance": 47.5, "payout": 1.90, "rtp": 90.25,
      "note": "Fixed 47.5% chance. Heads or tails makes no difference."},
-    {"id": "roulette", "name": "Roulette", "win_chance": 48.6, "payout": 1.90, "rtp": 92.4,
-     "note": "European wheel, 37 pockets. Red/Black/Odd/Even/Low/High each cover 18 pockets; 0 loses every bet."},
-    {"id": "towers", "name": "Towers", "win_chance": "75 / 56 / 42", "payout": "1.2x / 1.6x / 1.9x", "rtp": "90.0 / 90.0 / 80.2",
-     "note": "You choose 1, 2 or 3 floors. Each floor has 4 doors and 1 trap. Climbing 3 floors returns less because pay is capped at 1.9x."},
+    {"id": "roulette", "name": "Roulette (colour & table bets)", "win_chance": 48.6, "payout": "1.9x colour/odd/even/low/high", "rtp": 92.4,
+     "note": "European wheel, 37 pockets, zero is green. Red/Black/Odd/Even/Low/High 1.9x (92.4%), Dozens 2.7x (87.6%), single number 30x (81.1%). Several chips per spin allowed; 0 loses every outside bet."},
+    {"id": "towers", "name": "Towers", "win_chance": "75% per floor", "payout": "1.2x to 5x (1-6 floors)", "rtp": "89-90% at every height",
+     "note": "You choose 1-6 floors. Each floor has 4 doors and 1 trap. Pays 1.2 / 1.6 / 2.13 / 2.84 / 3.79 / 5.0x."},
     {"id": "rps", "name": "Rock Paper Scissors vs House", "win_chance": 33.3, "payout": "1.7x win, tie refunds", "rtp": 90.0,
      "note": "The house throws a random move, so no move is better. Win 1/3, tie 1/3 (stake back), lose 1/3."},
+    {"id": "blackjack", "name": "Blackjack", "win_chance": "~43% win, ~9% push", "payout": "1.9x win, 2.2x natural 21, push refunds", "rtp": "93.5% perfect play / ~88% casual",
+     "note": "Dealer stands on all 17s. Double on first two cards. No split or insurance. Fresh 6-deck shoe every hand, so counting cards does not help."},
     {"id": "dart", "name": "Dart", "win_chance": 50.0, "payout": "2.5x bullseye / 1.2x inner", "rtp": 81.7,
      "note": "Bullseye 1 in 6, inner ring 2 in 6, otherwise lose."},
     {"id": "slots", "name": "Slots", "win_chance": 62.5, "payout": "1.1x / 2.5x / 4.0x", "rtp": 79.8,
      "note": "Pairs 1.1x (56%), triples 2.5x (5%), 777 pays 4.0x (1.6%)."},
-    {"id": "7up", "name": "7 Up / 7 Down", "win_chance": "41.7 (up/down), 16.7 (exact 7)", "payout": "1.9x / 4.5x", "rtp": "79.2 / 75.0",
+    {"id": "7up", "name": "7 Up / 7 Down", "win_chance": "41.7 (up/down), 16.7 (exact 7)", "payout": "1.9x / 4.5x", "rtp": "79.2% / 75.0%",
      "note": "Two dice. Up = total over 7, Down = under 7."},
     {"id": "crash", "name": "Satoshi Crash", "win_chance": "90% / target (e.g. 60% at 1.5x)", "payout": "your target 1.10-1.90x", "rtp": 90.0,
      "note": "Same 90% return at every target."},
     {"id": "wheel", "name": "Neon Risk Wheel", "win_chance": 62.5, "payout": "0x, 0x, 0.3x, 1.1x, 1.1x, 1.3x, 1.5x, 1.9x", "rtp": 90.0,
      "note": "8 equal segments; 2 pay nothing and 1 pays back 0.3x."},
-    {"id": "hilo", "name": "Hi-Lo Card Predict", "win_chance": "46% - 92% per guess", "payout": "up to 1.9x", "rtp": "90.6 (cash after 1) / 81.2 (go on)",
+    {"id": "hilo", "name": "Hi-Lo Card Predict", "win_chance": "46% - 92% per guess", "payout": "up to 1.9x", "rtp": "90.6% (cash after 1) / 81.2% (go on)",
      "note": "Guesses under 46% (e.g. HIGH on a King) are blocked because the 1.9x cap would make them unfair. Cashing out early is best."},
+    {"id": "convert", "name": "Enchant converter (not a game)", "win_chance": "n/a", "payout": "80 pearls or 40 tickets = 1 enchant", "rtp": "100% (fixed rate, no fee)",
+     "note": "One-way. Enchants cannot be turned back into pearls or tickets."},
     {"id": "pvp", "name": "PvP duels (any game)", "win_chance": 50.0, "payout": 1.80, "rtp": 90.0,
      "note": "Winner takes 1.8x of the stake. 10% of the pot is the house fee."},
 ]
@@ -158,6 +162,6 @@ def format_odds_text() -> str:
     """Plain-language odds for /odds in the bot."""
     lines = ["📊 <b>TRUE ODDS (every game)</b>", "RTP = average share of your stake returned. House edge = 100% - RTP.", ""]
     for g in _ODDS:
-        lines.append(f"<b>{g['name']}</b>: win {g['win_chance']}% · pays {g['payout']} · RTP <b>{g['rtp']}%</b>")
+        lines.append(f"<b>{g['name']}</b>: win {g['win_chance']}% · pays {g['payout']} · RTP <b>{g['rtp'] if isinstance(g['rtp'], str) else str(g['rtp']) + '%'}</b>")
     lines.append("\nSecure server RNG. Results never depend on earlier bets.")
     return "\n".join(lines)

@@ -46,13 +46,16 @@ def get_vault_report() -> Dict[str, Any]:
             promo = conn.execute(
                 "SELECT COALESCE(SUM(amount),0) s FROM wallet_ledger WHERE tx_type = 'admin_credit' AND amount > 0 AND resource_type = ?", (r,)).fetchone()
             wd = conn.execute(
-                "SELECT COALESCE(SUM(-amount),0) s, COUNT(*) c FROM wallet_ledger WHERE (tx_type = 'withdraw' OR (tx_type = 'admin_credit' AND amount < 0)) AND resource_type = ?", (r,)).fetchone()
+                "SELECT COALESCE(SUM(-amount),0) s, COUNT(*) c FROM wallet_ledger WHERE tx_type = 'withdraw' AND resource_type = ?", (r,)).fetchone()
             pend = conn.execute(
                 "SELECT COALESCE(SUM(amount),0) s, COUNT(*) c FROM deposit_requests WHERE status = 'pending' AND resource_type = ?", (r,)).fetchone()
             liab = conn.execute(
                 f"SELECT COALESCE(SUM({r}_balance),0) b, COALESCE(SUM({r}_locked),0) l, COALESCE(SUM(total_{r}_deposited),0) t "
                 "FROM resource_wallets").fetchone()
             tr = conn.execute(f"SELECT {r}_reserve rs, {r}_bot_net bn, {r}_rake_earned rk FROM house_treasury WHERE id = 1").fetchone()
+            top = [dict(x) for x in conn.execute(
+                f"SELECT w.telegram_id, {_NAME.replace('l.telegram_id','w.telegram_id')} AS name, w.{r}_balance + w.{r}_locked AS held FROM resource_wallets w "
+                "LEFT JOIN users u ON u.telegram_id = w.telegram_id ORDER BY held DESC LIMIT 3").fetchall()]
             deposited, withdrawn = _f(real["s"]), _f(wd["s"])
             liabilities = _f(liab["b"]) + _f(liab["l"])
             holdings = deposited - withdrawn
@@ -66,16 +69,17 @@ def get_vault_report() -> Dict[str, Any]:
                 "house_position": round(holdings - liabilities, 2),
                 "coverage_pct": round(holdings / liabilities * 100, 1) if liabilities > 0 else None,
                 "reserve": _f(tr["rs"]) if tr else 0.0, "bot_net": _f(tr["bn"]) if tr else 0.0, "rake": _f(tr["rk"]) if tr else 0.0,
+                "top_holders": top,
                 "wallet_total_deposited_counter": _f(liab["t"]),
                 "reconcile_gap": round(_f(liab["t"]) - deposited - _f(promo["s"]), 2),
             }
         try:
-            from app.risk import risk_level
+            from app import risk
             lv = {}
             for r in RES:
-                t = conn.execute(f"SELECT {r}_reserve rs FROM house_treasury WHERE id = 1").fetchone()
-                level, factor, net = risk_level(conn, r, float(t["rs"] or 0.0) if t else 0.0)
-                lv[r] = {"level": level, "factor": factor, "house_net_24h": round(net, 2)}
+                pos = risk.house_position(conn, r)
+                level, factor, net = risk.risk_level(conn, r, pos["position"])
+                lv[r] = {"level": level, "factor": factor, "house_net_24h": round(net, 2), **pos}
             out["risk"] = lv
         except Exception:
             out["risk"] = {}
@@ -152,8 +156,20 @@ def format_vault_text(rep: Dict[str, Any]) -> str:
             f"⏳ Pending requests: <b>{d['pending_count']}</b> = {_fmt(d['pending_amount'])}",
             f"👥 Players hold: <b>{_fmt(d['player_balances'])}</b> + locked {_fmt(d['player_locked'])} = owed <b>{_fmt(d['liabilities'])}</b>",
             f"🧮 Expected in vault: <b>{_fmt(d['expected_holdings'])}</b> · coverage <b>{cov}</b>",
-            f"💼 House position: <b>{_fmt(d['house_position'])}</b> (reserve {_fmt(d['reserve'])}, rake {_fmt(d['rake'])})",
+            f"💼 House position (ledger estimate): <b>{_fmt(d['house_position'])}</b> (rake {_fmt(d['rake'])})",
         ]
+        rkr = (rep.get("risk") or {}).get(r)
+        if rkr:
+            tag = "✅ anchored" if rkr["anchored"] else "⚠️ NOT anchored: run <code>/vault set " + r + " REAL_AMOUNT</code>"
+            lines.append(f"🧭 <b>Vault position: {_fmt(rkr['position'])}</b> = real holdings {_fmt(rkr['holdings'])} − owed {_fmt(rkr['liabilities'])} ({tag})")
+            if rkr["position"] < 0:
+                cov = rkr["holdings"] / rkr["liabilities"] * 100 if rkr["liabilities"] > 0 else 0
+                lines.append(f"🚨 <b>INSOLVENT</b>: coverage {cov:.0f}%. House games are closed and withdrawals paused automatically. Use <code>/trace</code> on the top holders.")
+        tot = d["liabilities"] or 0
+        for t_ in d.get("top_holders", [])[:3]:
+            if t_["held"] and t_["held"] > 0:
+                share = t_["held"] / tot * 100 if tot else 0
+                lines.append(f"   🐋 <code>{t_['telegram_id']}</code> {t_['name']}: <b>{_fmt(t_['held'])}</b> ({share:.0f}% of all owed)")
         if abs(d["reconcile_gap"]) > 0.5:
             lines.append(f"⚠️ <b>Reconcile gap {_fmt(d['reconcile_gap'])}</b>: wallet counters differ from the ledger. Check /vault csv.")
     rk = rep.get("risk") or {}

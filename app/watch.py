@@ -147,7 +147,13 @@ def verdict(sc: Dict[str, Any]) -> str:
 # ------------------------------ flags ---------------------------------------
 def is_restricted(conn, telegram_id: int) -> bool:
     _ensure(conn)
-    return conn.execute("SELECT 1 FROM risk_flags WHERE telegram_id = ? AND cleared = 0", (int(telegram_id),)).fetchone() is not None
+    return conn.execute("SELECT 1 FROM risk_flags WHERE telegram_id = ? AND cleared = 0 AND kind != 'freeze'", (int(telegram_id),)).fetchone() is not None
+
+
+def is_frozen(conn, telegram_id: int) -> bool:
+    """Frozen = no house bets, no PvP stakes, no tips, no withdrawals until an admin unfreezes."""
+    _ensure(conn)
+    return conn.execute("SELECT 1 FROM risk_flags WHERE telegram_id = ? AND cleared = 0 AND kind = 'freeze'", (int(telegram_id),)).fetchone() is not None
 
 
 def set_flag(conn, telegram_id: int, z: float, note: str, kind: str = "auto") -> None:

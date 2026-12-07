@@ -28,7 +28,7 @@ def _require_mini_app_betting_enabled():
     if not settings.MINI_APP_BETTING_ENABLED:
         raise HTTPException(
             status_code=403,
-            detail="🎰 Betting is exclusively inside @OrdinalLegacyEventBot Telegram chat! Use /bet to play live games.",
+            detail="🎰 The Arena is switched off right now. Use /bet in @OrdinalLegacyEventBot chat to play, or ask an admin to enable it.",
         )
 
 router = APIRouter(prefix="/api/bet", tags=["Betting Arena"])
@@ -45,10 +45,16 @@ class BotInstantPlayRequest(BaseModel):
     payload: Dict[str, Any] = {}
     request_id: Optional[str] = None
 
+class ConvertRequest(BaseModel):
+    resource_type: str
+    amount: float
+
+
 class BotStartRequest(BaseModel):
     game_type: str
     resource_type: str
     stake: float = Field(..., gt=0)
+    options: Optional[Dict[str, Any]] = None
 
 class MatchActionRequest(BaseModel):
     match_id: str
@@ -195,7 +201,7 @@ def api_bot_stateful_start(
 ):
     _require_mini_app_betting_enabled()
     uid = extract_telegram_id(authorization, x_telegram_id)
-    return start_stateful_bot_game(uid, req.game_type, req.resource_type, req.stake)
+    return start_stateful_bot_game(uid, req.game_type, req.resource_type, req.stake, req.options)
 
 @router.post("/bot/action")
 def api_bot_stateful_action(
@@ -415,3 +421,39 @@ def api_admin_vault(admin_id: int, authorization: Optional[str] = Header(None), 
     require_admin_caller(admin_id, authorization, x_telegram_id)
     from app.vault import get_vault_report, get_recent_deposits
     return {**get_vault_report(), "recent": get_recent_deposits(25)}
+
+
+# ---------------- Converter (one-way) ----------------
+@router.get("/convert/rates")
+def api_convert_rates():
+    from app.enchant import RATES
+    return {"success": True, "rates": RATES, "reversible": False}
+
+
+@router.post("/convert")
+def api_convert(req: ConvertRequest, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    uid = extract_telegram_id(authorization, x_telegram_id)
+    from app.enchant import convert
+    return convert(uid, req.resource_type, req.amount)
+
+
+# ---------------- Live table limits for the Arena UI ----------------
+@router.get("/table")
+def api_table(resource: str = "pearls", authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    extract_telegram_id(authorization, x_telegram_id)
+    if resource not in settings.SUPPORTED_RESOURCES:
+        raise HTTPException(status_code=400, detail="Unknown resource.")
+    from app import risk
+    from app.betting_engine import _fmt_amt
+    cfg = settings.SUPPORTED_RESOURCES[resource]
+    conn = get_db_connection()
+    try:
+        games, level = {}, "normal"
+        for gid in ("dice", "coinflip", "rps", "7up", "dart", "slots", "wheel", "crash", "roulette", "towers", "mines", "hilo", "blackjack"):
+            pu = {"mines": 4.0, "blackjack": 2.8, "towers": 4.0}.get(gid)
+            st = risk.table_state(conn, resource, gid, pu)
+            level = st["level"]
+            games[gid] = {"max": _fmt_amt(st["limit"]), "min": cfg["min_bet"], "open": st["limit"] >= cfg["min_bet"]}
+        return {"success": True, "resource": resource, "level": level, "games": games, "win_cap": risk.daily_win_cap(conn, resource)}
+    finally:
+        conn.close()
