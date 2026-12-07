@@ -6,7 +6,7 @@ from typing import Any, Dict
 from fastapi import HTTPException
 
 RATES = {"tickets": 40, "pearls": 80}   # resource units needed for 1 enchant
-ICON = {"pearls": "🔮", "tickets": "🎟", "enchants": "✨"}
+ICON = {"pearls": "🔮", "tickets": "🎟", "enchants": "🧪"}
 MAX_PER_CONVERSION = 1000                # enchants per request (sanity limit)
 
 
