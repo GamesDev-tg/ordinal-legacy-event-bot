@@ -307,7 +307,7 @@ def init_postgres_db():
         CREATE TABLE IF NOT EXISTS wallet_ledger (
             id SERIAL PRIMARY KEY,
             telegram_id BIGINT NOT NULL,
-            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets', 'enchants')),
             tx_type TEXT NOT NULL,
             amount DOUBLE PRECISION NOT NULL,
             balance_after DOUBLE PRECISION NOT NULL,
@@ -512,7 +512,7 @@ def init_sqlite_db():
         CREATE TABLE IF NOT EXISTS wallet_ledger (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             telegram_id INTEGER NOT NULL,
-            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets')),
+            resource_type TEXT NOT NULL CHECK (resource_type IN ('pearls', 'tickets', 'enchants')),
             tx_type TEXT NOT NULL,
             amount REAL NOT NULL,
             balance_after REAL NOT NULL,
