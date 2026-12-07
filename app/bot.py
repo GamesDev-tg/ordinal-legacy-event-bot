@@ -2674,16 +2674,19 @@ async def handle_bot_message(message: Dict[str, Any]):
             return
         parts = text.split()
         if len(parts) < 4:
-            await send_telegram_message(chat_id, "Usage: `/credit <telegram_id> <pearls|tickets> <amount>`")
+            await send_telegram_message(chat_id, "Usage: `/credit <telegram_id> <pearls|tickets|enchants> <amount>` (use negative amount to deduct)")
             return
         try:
             t_uid = int(parts[1])
             r_type = parts[2].lower()
+            if r_type in ("enchant", "e"):
+                r_type = "enchants"
             amt = float(parts[3])
             from app.betting_engine import admin_credit_user_resource
             res = admin_credit_user_resource(t_uid, r_type, amt, user_id, "Admin Direct Credit")
-            icon = settings.SUPPORTED_RESOURCES[r_type]["icon"]
-            await send_telegram_message(chat_id, f"✅ Credited <b>{amt} {icon} {r_type}</b> to <code>{t_uid}</code>. New balance: <code>{res['new_balance']} {icon}</code>")
+            icon = "🧪" if r_type == "enchants" else settings.SUPPORTED_RESOURCES[r_type]["icon"]
+            verb = "Credited" if amt >= 0 else "Deducted"
+            await send_telegram_message(chat_id, f"✅ {verb} <b>{abs(amt)} {icon} {r_type}</b> {'to' if amt >= 0 else 'from'} <code>{t_uid}</code>. New balance: <code>{res['new_balance']} {icon}</code>")
             try:
                 await send_telegram_message(t_uid, f"🎉 <b>Vault Credited!</b>\nAn admin verified your deposit: <b>+{amt} {icon} {r_type.title()}</b> added to your Bet Arena Vault!")
             except Exception:

@@ -609,8 +609,8 @@ def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Di
         conn.close()
 
 def admin_credit_user_resource(target_uid: int, resource_type: str, amount: float, admin_id: int, note: str = "Admin Deposit Credit") -> Dict[str, Any]:
-    if resource_type not in settings.SUPPORTED_RESOURCES:
-        raise HTTPException(status_code=400, detail="Resource must be 'pearls' or 'tickets'.")
+    if resource_type not in settings.SUPPORTED_RESOURCES and resource_type != "enchants":
+        raise HTTPException(status_code=400, detail="Resource must be 'pearls', 'tickets', or 'enchants'.")
     amt = _fmt_amt(amount)
     conn = get_db_connection()
     try:
@@ -621,12 +621,19 @@ def admin_credit_user_resource(target_uid: int, resource_type: str, amount: floa
                 register_user_if_new(target_uid, f"player_{target_uid}", f"Player_{target_uid}")
             ensure_wallet(conn, target_uid)
             bal_col = f"{resource_type}_balance"
-            dep_col = f"total_{resource_type}_deposited"
-            conn.execute(
-                f"UPDATE resource_wallets SET {bal_col} = CASE WHEN {bal_col} + ? < 0 THEN 0 ELSE {bal_col} + ? END, "
-                f"{dep_col} = {dep_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-                (amt, amt, amt if amt > 0 else 0.0, target_uid)
-            )
+            if resource_type == "enchants":
+                conn.execute(
+                    f"UPDATE resource_wallets SET {bal_col} = CASE WHEN COALESCE({bal_col}, 0) + ? < 0 THEN 0 ELSE COALESCE({bal_col}, 0) + ? END, "
+                    "updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                    (amt, amt, target_uid)
+                )
+            else:
+                dep_col = f"total_{resource_type}_deposited"
+                conn.execute(
+                    f"UPDATE resource_wallets SET {bal_col} = CASE WHEN {bal_col} + ? < 0 THEN 0 ELSE {bal_col} + ? END, "
+                    f"{dep_col} = {dep_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                    (amt, amt, amt if amt > 0 else 0.0, target_uid)
+                )
             new_bal = _wallet_bal(conn, target_uid, bal_col)
             conn.execute(
                 '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
