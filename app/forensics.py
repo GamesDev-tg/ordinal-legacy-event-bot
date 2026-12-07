@@ -36,7 +36,7 @@ def trace_user(conn, uid: int) -> Dict[str, Any]:
 def format_trace(t: Dict[str, Any]) -> str:
     w = t["wallet"]
     out = [f"🔎 <b>MONEY TRAIL</b> <code>{t['uid']}</code> {html.escape(str(t['name']))}",
-           f"Balance: 🔮 <b>{w.get('pearls_balance', 0):g}</b> (+{w.get('pearls_locked', 0):g} locked) · 🎟 <b>{w.get('tickets_balance', 0):g}</b> · ✨ {w.get('enchants_balance', 0) or 0:g}", "",
+           f"Balance: 🔮 <b>{w.get('pearls_balance', 0):g}</b> (+{w.get('pearls_locked', 0):g} locked) · 🎟 <b>{w.get('tickets_balance', 0):g}</b> · 🧪 {w.get('enchants_balance', 0) or 0:g}", "",
            "<b>Where the money moved</b> (type: count, total):"]
     for r in t["by_type"][:12]:
         out.append(f"• {r['r']} {r['t']}: {r['n']}× = <b>{r['s']:g}</b>")

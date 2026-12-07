@@ -2591,7 +2591,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         _kb = {"inline_keyboard": [
             [{"text": "🎰 Open Arena", "web_app": {"url": _base + _hash}}],
             [{"text": "🃏 Blackjack", "web_app": {"url": _base + "#blackjack"}}, {"text": "🎡 Roulette", "web_app": {"url": _base + "#roulette"}}],
-            [{"text": "✨ Converter", "web_app": {"url": _base + "#convert"}}, {"text": "📊 True odds", "web_app": {"url": _base + "#odds"}}],
+            [{"text": "🧪 Converter", "web_app": {"url": _base + "#convert"}}, {"text": "📊 True odds", "web_app": {"url": _base + "#odds"}}],
         ]}
         await send_telegram_message(chat_id, "🎰 <b>ORDINAL ARENA</b>\nBlackjack, roulette with colour bets, dice, crash, mines and more, in one app. Every game shows its true odds before you play.", _kb)
         return
@@ -2607,10 +2607,10 @@ async def handle_bot_message(message: Dict[str, Any]):
             finally:
                 _w.close()
             await send_telegram_message(chat_id,
-                "✨ <b>ENCHANT CONVERTER</b> (one way, cannot be reversed)\n"
-                f"• 🔮 <b>{_enc.RATES['pearls']}</b> pearls = 1 ✨ enchant\n• 🎟 <b>{_enc.RATES['tickets']}</b> tickets = 1 ✨ enchant\n\n"
-                f"Your wallet: 🔮 {(_row['pearls_balance'] if _row else 0):g} · 🎟 {(_row['tickets_balance'] if _row else 0):g} · ✨ {_eb:g}\n\n"
-                "Example: <code>/convert p 800</code> → 10 ✨   |   <code>/convert t 400</code> → 10 ✨")
+                "🧪 <b>ENCHANT CONVERTER</b> (one way, cannot be reversed)\n"
+                f"• 🔮 <b>{_enc.RATES['pearls']}</b> pearls = 1 🧪 enchant\n• 🎟 <b>{_enc.RATES['tickets']}</b> tickets = 1 🧪 enchant\n\n"
+                f"Your wallet: 🔮 {(_row['pearls_balance'] if _row else 0):g} · 🎟 {(_row['tickets_balance'] if _row else 0):g} · 🧪 {_eb:g}\n\n"
+                "Example: <code>/convert p 800</code> → 10 🧪   |   <code>/convert t 400</code> → 10 🧪")
             return
         _r = "pearls" if _p[1].lower().startswith("p") else "tickets"
         _amt = float(_p[2])
@@ -2620,10 +2620,10 @@ async def handle_bot_message(message: Dict[str, Any]):
             await send_telegram_message(chat_id, f"❌ {getattr(_e, 'detail', str(_e))}")
             return
         if _pv["enchants"] < 1:
-            await send_telegram_message(chat_id, f"❌ You need at least {_pv['rate']} {_r} for 1 ✨.")
+            await send_telegram_message(chat_id, f"❌ You need at least {_pv['rate']} {_r} for 1 🧪.")
             return
         await send_telegram_message(chat_id,
-            f"✨ <b>Confirm conversion</b>\n{_pv['cost']:g} {_enc.ICON[_r]} → <b>{_pv['enchants']} ✨</b> enchants\n⚠️ This is <b>one-way</b>: enchants cannot be turned back.",
+            f"🧪 <b>Confirm conversion</b>\n{_pv['cost']:g} {_enc.ICON[_r]} → <b>{_pv['enchants']} 🧪</b> enchants\n⚠️ This is <b>one-way</b>: enchants cannot be turned back.",
             {"inline_keyboard": [[{"text": f"✅ Convert {_pv['cost']:g} {_enc.ICON[_r]}", "callback_data": f"cnv_ok:{_r[0]}:{int(_pv['cost'])}"}, {"text": "Cancel", "callback_data": "noop"}]]})
         return
 
@@ -5537,7 +5537,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 from app import enchant as _enc
                 _r = "pearls" if parts[1] == "p" else "tickets"
                 _res = _enc.convert(user_id, _r, float(parts[2]))
-                await send_telegram_message(chat_id, f"✅ {_res['message']}\nWallet: {_enc.ICON[_r]} {_res['new_balance']:g} · ✨ {_res['enchants_balance']:g}")
+                await send_telegram_message(chat_id, f"✅ {_res['message']}\nWallet: {_enc.ICON[_r]} {_res['new_balance']:g} · 🧪 {_res['enchants_balance']:g}")
             except Exception as e:
                 await send_telegram_message(chat_id, f"❌ {getattr(e, 'detail', str(e))}")
         return

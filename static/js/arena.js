@@ -7,7 +7,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => { n = Number(n) || 0; return Math.abs(n - Math.round(n)) < 0.005 ? Math.round(n).toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ICON = { pearls: "🔮", tickets: "🎟", enchants: "✨" };
+const ICON = { pearls: "🔮", tickets: "🎟", enchants: "🧪" };
 let store = {}; try { store = localStorage; } catch (e) {}
 const S = { res: store.ol_res || "pearls", wallet: null, table: null, stake: Number(store.ol_stake) || 0, busy: false };
 
@@ -96,22 +96,22 @@ function openGame(id) {
 }
 VIEWS.convert = async () => {
   const rates = { pearls: 80, tickets: 40 }; const w = S.wallet || {};
-  view().innerHTML = `<h2>Enchant converter</h2><div class="panel"><b>✨ Turn resources into enchants</b><p class="hint" style="margin:6px 0 0">🔮 80 pearls = 1 ✨ · 🎟 40 tickets = 1 ✨<br><b>One way only.</b> Enchants cannot be turned back.</p></div>
+  view().innerHTML = `<h2>Enchant converter</h2><div class="panel"><b>🧪 Turn resources into enchants</b><p class="hint" style="margin:6px 0 0">🔮 80 pearls = 1 ✨ · 🎟 40 tickets = 1 ✨<br><b>One way only.</b> Enchants cannot be turned back.</p></div>
   <div class="panel"><div class="seg" id="cres"><button data-r="pearls" class="${S.res === "pearls" ? "on" : ""}">🔮 Pearls<small>${fmt(w.pearls_balance)}</small></button><button data-r="tickets" class="${S.res === "tickets" ? "on" : ""}">🎟 Tickets<small>${fmt(w.tickets_balance)}</small></button></div>
   <div style="margin-top:12px"><input class="input" id="camt" type="number" inputmode="numeric" placeholder="Amount to convert"></div>
   <div class="row" style="margin-top:8px"><button class="chip" data-p="25">25%</button><button class="chip" data-p="50">50%</button><button class="chip" data-p="100">All</button></div>
   <div class="panel" style="background:var(--bg)" id="cprev"><span class="hint">Enter an amount to preview</span></div><button class="cta" id="cgo" disabled>Convert</button></div>
-  <div class="panel"><div class="kv"><span>Your enchants</span><b>✨ ${fmt(w.enchants_balance || 0)}</b></div></div>`;
+  <div class="panel"><div class="kv"><span>Your enchants</span><b>🧪 ${fmt(w.enchants_balance || 0)}</b></div></div>`;
   let res = S.res; const amt = $("#camt"), prev = $("#cprev"), go = $("#cgo");
   const bal = () => Number((S.wallet || {})[res + "_balance"] || 0);
   const upd = () => { const a = Number(amt.value) || 0, n = Math.floor(a / rates[res]), cost = n * rates[res]; go.disabled = n < 1 || cost > bal();
-    prev.innerHTML = n < 1 ? `<span class="hint">You need at least ${rates[res]} ${ICON[res]} for 1 ✨</span>` : `<b>${fmt(cost)} ${ICON[res]} → ${fmt(n)} ✨</b>${a - cost > 0 ? `<div class="hint">${fmt(a - cost)} stays in your wallet</div>` : ""}${cost > bal() ? `<div class="neg">Not enough ${res}</div>` : ""}`; };
+    prev.innerHTML = n < 1 ? `<span class="hint">You need at least ${rates[res]} ${ICON[res]} for 1 🧪</span>` : `<b>${fmt(cost)} ${ICON[res]} → ${fmt(n)} 🧪</b>${a - cost > 0 ? `<div class="hint">${fmt(a - cost)} stays in your wallet</div>` : ""}${cost > bal() ? `<div class="neg">Not enough ${res}</div>` : ""}`; };
   amt.addEventListener("input", upd);
   $("#cres").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { res = b.dataset.r; $("#cres").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); upd(); }));
   view().querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => { amt.value = Math.floor(bal() * Number(b.dataset.p) / 100 / rates[res]) * rates[res]; upd(); }));
   go.addEventListener("click", () => {
     const a = Number(amt.value), n = Math.floor(a / rates[res]), cost = n * rates[res];
-    modal(`<h3>Confirm conversion</h3><p>${fmt(cost)} ${ICON[res]} becomes <b>${fmt(n)} ✨</b>.</p><p class="hint">⚠️ This cannot be undone. Enchants cannot be converted back to ${res}.</p><button class="cta" id="cok">Yes, convert</button><button class="cta alt" id="cno">Cancel</button>`);
+    modal(`<h3>Confirm conversion</h3><p>${fmt(cost)} ${ICON[res]} becomes <b>${fmt(n)} 🧪</b>.</p><p class="hint">⚠️ This cannot be undone. Enchants cannot be converted back to ${res}.</p><button class="cta" id="cok">Yes, convert</button><button class="cta alt" id="cno">Cancel</button>`);
     $("#cno").onclick = closeModal;
     $("#cok").onclick = async () => { $("#cok").disabled = true; try { const r = await post("/convert", { resource_type: res, amount: cost }); closeModal(); haptic("win"); toast(r.message); await refresh(); VIEWS.convert(); } catch (e) { closeModal(); toast(e.message, true); } };
   });
@@ -129,7 +129,7 @@ VIEWS.me = async () => {
   view().innerHTML = `<h2>My wallet</h2><div class="panel">
    <div class="kv"><span>🔮 Pearls</span><b>${fmt(w.pearls_balance)}${w.pearls_locked ? ` <span class="hint">(+${fmt(w.pearls_locked)} in play)</span>` : ""}</b></div>
    <div class="kv"><span>🎟 Tickets</span><b>${fmt(w.tickets_balance)}${w.tickets_locked ? ` <span class="hint">(+${fmt(w.tickets_locked)} in play)</span>` : ""}</b></div>
-   <div class="kv"><span>✨ Enchants</span><b>${fmt(w.enchants_balance || 0)}</b></div></div>
+   <div class="kv"><span>🧪 Enchants</span><b>${fmt(w.enchants_balance || 0)}</b></div></div>
   <h2>Deposit</h2><div class="panel"><p style="margin:0 0 8px">Send pearls or tickets to <b>${esc(w.deposit_account_username || cfg.deposit_account_username || "")}</b> (ID <code>${esc(w.deposit_account_id || cfg.deposit_account_id || "")}</code>), then tell us how much:</p>
    <div class="seg" id="dres"><button data-r="pearls" class="on">🔮 Pearls</button><button data-r="tickets">🎟 Tickets</button></div>
    <input class="input" id="damt" type="number" inputmode="numeric" placeholder="Amount you sent" style="margin-top:8px"><input class="input" id="dnote" placeholder="Note or transaction proof (optional)" style="margin-top:8px">
