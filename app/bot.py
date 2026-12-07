@@ -2410,14 +2410,17 @@ async def handle_bot_message(message: Dict[str, Any]):
             if len(parts) < 3:
                 await send_telegram_message(
                     chat_id,
-                    f"💸 <b>Withdraw Resources ({settings.WITHDRAW_TAX_PERCENT:g}% Tax)</b>\n"
-                    f"Usage: <code>/withdraw p 1000</code> or <code>/withdraw t 500</code>\n"
-                    f"Min: <code>500 🔮</code> | <code>250 🎟</code>"
+                    "💸 <b>Withdraw Resources</b>\n"
+                    "• 🔮 Pearls: <b>20% tax</b> (min <code>500 🔮</code>)\n"
+                    "• 🎟 Tickets: <b>10% tax</b> (min <code>250 🎟</code>)\n"
+                    "• 🧪 Enchants: <b>5% tax</b> (min <code>10 🧪</code>)\n\n"
+                    "Usage: <code>/withdraw p 1000</code> | <code>/withdraw t 500</code> | <code>/withdraw e 20</code>"
                 )
                 return
-            r_arg = "pearls" if parts[1].lower().startswith("p") else ("tickets" if parts[1].lower().startswith("t") else "")
+            _p1 = parts[1].lower()
+            r_arg = "pearls" if _p1.startswith("p") else ("tickets" if _p1.startswith("t") else ("enchants" if _p1.startswith("e") else ""))
             if not r_arg:
-                await send_telegram_message(chat_id, "❌ Resource must be <b>p</b> (pearls) or <b>t</b> (tickets).")
+                await send_telegram_message(chat_id, "❌ Resource must be <b>p</b> (pearls), <b>t</b> (tickets), or <b>e</b> (enchants).")
                 return
             try:
                 amt = round(float(parts[2]), 2)
@@ -2437,24 +2440,27 @@ async def handle_bot_message(message: Dict[str, Any]):
                     return
             finally:
                 _g.close()
-            min_w = 500.0 if r_arg == "pearls" else 250.0
+            _w_mins = {"pearls": 500.0, "tickets": 250.0, "enchants": 10.0}
+            _w_taxes = {"pearls": 20.0, "tickets": 10.0, "enchants": 5.0}
+            min_w = _w_mins[r_arg]
+            tax_pct = _w_taxes[r_arg]
             if amt < min_w:
                 await send_telegram_message(chat_id, f"❌ Minimum withdrawal is <b>{min_w:g}</b> {r_arg}.")
                 return
-            col = "pearls_balance" if r_arg == "pearls" else "tickets_balance"
-            icon = settings.SUPPORTED_RESOURCES[r_arg]["icon"]
+            col = f"{r_arg}_balance"
+            icon = "🧪" if r_arg == "enchants" else settings.SUPPORTED_RESOURCES[r_arg]["icon"]
             conn = get_db_connection()
-            cur = conn.execute(f"UPDATE resource_wallets SET {col} = {col} - ? WHERE telegram_id = ? AND {col} >= ?", (amt, user_id, amt))
+            cur = conn.execute(f"UPDATE resource_wallets SET {col} = COALESCE({col}, 0) - ? WHERE telegram_id = ? AND COALESCE({col}, 0) >= ?", (amt, user_id, amt))
             if cur.rowcount == 0:
                 conn.close()
                 await send_telegram_message(chat_id, f"❌ Insufficient <b>{r_arg}</b> balance in your Vault.")
                 return
-            new_bal = conn.execute(f"SELECT {col} FROM resource_wallets WHERE telegram_id = ?", (user_id,)).fetchone()[0]
-            tax = round(amt * (settings.WITHDRAW_TAX_PERCENT / 100.0), 2)
+            new_bal = conn.execute(f"SELECT COALESCE({col}, 0) FROM resource_wallets WHERE telegram_id = ?", (user_id,)).fetchone()[0]
+            tax = round(amt * (tax_pct / 100.0), 2)
             net_amt = round(amt - tax, 2)
             conn.execute(
                 "INSERT INTO wallet_ledger (telegram_id, resource_type, amount, balance_after, tx_type, ref_id, note) VALUES (?, ?, ?, ?, 'withdraw', ?, ?)",
-                (user_id, r_arg, -amt, new_bal, f"wd_{user_id}_{int(time.time())}", f"Withdrawal (-{tax:g} tax, net {net_amt:g})"),
+                (user_id, r_arg, -amt, new_bal, f"wd_{user_id}_{int(time.time())}", f"Withdrawal (-{tax:g} tax [{tax_pct:g}%], net {net_amt:g})"),
             )
             conn.commit()
             conn.close()
@@ -2462,7 +2468,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 chat_id,
                 f"✅ <b>Withdrawal Submitted!</b>\n"
                 f"• Debited: <b>{amt:g} {icon}</b>\n"
-                f"• Tax ({settings.WITHDRAW_TAX_PERCENT:g}%): <b>{tax:g} {icon}</b>\n"
+                f"• Tax ({tax_pct:g}%): <b>{tax:g} {icon}</b>\n"
                 f"• 💰 <b>Net Payout: {net_amt:g} {icon}</b>\n"
                 f"• Remaining Vault: <b>{new_bal:g} {icon}</b>\n\n"
                 f"🏦 {settings.DEPOSIT_ACCOUNT_USERNAME} will settle your net payout."
