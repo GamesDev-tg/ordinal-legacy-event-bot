@@ -21,9 +21,10 @@ def test_bet_config_has_10_games_and_deposit_account():
     assert data["deposit_account_username"] == "@OrdinaL_Finance"
     assert data["pvp_multiplier"] == 1.80
     assert data["bot_multiplier"] == 1.90
-    assert len(data["games"]) == 10
+    assert len(data["games"]) == 13
     assert set(BETTING_GAMES.keys()) == {
-        "coinflip", "dice", "mines", "crash", "wheel", "hilo", "rps", "connect4", "ludo", "sprint2048"
+        "coinflip", "dice", "mines", "crash", "wheel", "hilo", "rps", "connect4", "ludo", "sprint2048",
+        "7up", "dart", "slots"
     }
 
 def test_deposit_approval_and_paused_withdrawal():
@@ -132,9 +133,9 @@ def test_all_bot_games_instant_and_stateful():
     admin_credit_user_resource(uid, "tickets", 500.0, settings.ADMIN_IDS[0])
     headers = {"x-telegram-id": str(uid), "Authorization": f"dev_user_{uid}"}
 
-    # Below min bet rejected (<100 pearls / <50 tickets)
-    assert client.post("/api/bet/bot/play", json={"game_type": "coinflip", "resource_type": "pearls", "stake": 99, "payload": {"choice": "heads"}}, headers=headers).status_code == 400
-    assert client.post("/api/bet/bot/play", json={"game_type": "coinflip", "resource_type": "tickets", "stake": 49, "payload": {"choice": "heads"}}, headers=headers).status_code == 400
+    # Below min bet rejected (<20 pearls / <10 tickets)
+    assert client.post("/api/bet/bot/play", json={"game_type": "coinflip", "resource_type": "pearls", "stake": 19, "payload": {"choice": "heads"}}, headers=headers).status_code == 400
+    assert client.post("/api/bet/bot/play", json={"game_type": "coinflip", "resource_type": "tickets", "stake": 9, "payload": {"choice": "heads"}}, headers=headers).status_code == 400
 
     # 1. Instant bot games
     for g_id, payload in [
@@ -150,7 +151,7 @@ def test_all_bot_games_instant_and_stateful():
             headers=headers
         )
         assert r.status_code == 200
-        assert r.json()["multiplier"] in (0.0, 0.4, 0.8, 1.1, 1.3, 1.5, 1.9)
+        assert r.json()["multiplier"] in (0.0, 0.3, 1.0, 1.1, 1.3, 1.5, 1.7, 1.85, 1.9)
 
     # 2. Stateful games: Mines, HiLo, Connect4, 2048 Sprint, Ludo
     for sg_id in ["mines", "hilo", "connect4", "sprint2048", "ludo"]:
@@ -188,14 +189,14 @@ def test_all_bot_games_instant_and_stateful():
             if not ar.json()["finished"]:
                 cr = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "cashout"}}, headers=headers)
                 assert cr.status_code == 200
-                assert cr.json()["multiplier"] == 1.2
+                assert cr.json()["multiplier"] == 1.12   # 5 mines: first gem pays the true odds x 90%
         elif sg_id == "hilo":
             ar = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"guess": "high"}}, headers=headers)
             assert ar.status_code == 200
             if not ar.json()["finished"]:
                 cr = client.post("/api/bet/bot/action", json={"match_id": m_id, "payload": {"action": "cashout"}}, headers=headers)
                 assert cr.status_code == 200
-                assert cr.json()["multiplier"] == 1.35
+                assert cr.json()["multiplier"] > 1.0   # pays by the real odds of the guess
 
 def test_dice_high_low_odd_even_bot_and_pvp():
     p1 = 900223344
@@ -255,10 +256,10 @@ def test_dice_high_low_odd_even_bot_and_pvp():
 def test_all_10_pvp_games_complete_lifecycle():
     p1 = 900334455
     p2 = 900334466
-    admin_credit_user_resource(p1, "pearls", 2000.0, settings.ADMIN_IDS[0])
-    admin_credit_user_resource(p2, "pearls", 2000.0, settings.ADMIN_IDS[0])
-    admin_credit_user_resource(p1, "tickets", 1000.0, settings.ADMIN_IDS[0])
-    admin_credit_user_resource(p2, "tickets", 1000.0, settings.ADMIN_IDS[0])
+    admin_credit_user_resource(p1, "pearls", 2000.0, settings.SUDO_IDS[0])
+    admin_credit_user_resource(p2, "pearls", 2000.0, settings.SUDO_IDS[0])
+    admin_credit_user_resource(p1, "tickets", 1000.0, settings.SUDO_IDS[0])
+    admin_credit_user_resource(p2, "tickets", 1000.0, settings.SUDO_IDS[0])
     h1 = {"x-telegram-id": str(p1), "Authorization": f"dev_user_{p1}"}
     h2 = {"x-telegram-id": str(p2), "Authorization": f"dev_user_{p2}"}
 
@@ -324,7 +325,7 @@ def test_all_bot_betting_commands_dm_and_group():
     from app.bot import handle_bot_message
 
     uid = 888444111
-    admin_id = settings.ADMIN_IDS[0]
+    admin_id = settings.SUDO_IDS[0]
     admin_credit_user_resource(uid, "pearls", 1000.0, admin_id)
     admin_credit_user_resource(uid, "tickets", 500.0, admin_id)
 

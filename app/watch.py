@@ -19,7 +19,7 @@ from app.database import is_postgres
 
 # (expected multiplier per 1 staked, variance per 1 staked^2): conservative = higher mean, higher variance.
 GAME_STATS: Dict[str, Tuple[float, float]] = {
-    "dice": (0.95, 0.90), "coinflip": (0.9025, 0.90), "7up": (0.792, 2.81), "dart": (0.817, 0.86), "slots": (0.80, 0.60),
+    "dice": (0.925, 0.86), "coinflip": (0.879, 0.86), "7up": (0.792, 2.81), "dart": (0.817, 0.86), "slots": (0.80, 0.60),
     "wheel": (0.90, 0.45), "crash": (0.90, 0.92), "rps": (0.90, 0.49), "roulette": (0.924, 0.90), "towers": (0.90, 0.88),
 }
 DEFAULT_STATS = (0.95, 1.10)           # mines, hilo, anything else

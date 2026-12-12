@@ -19,7 +19,7 @@ class TestAuth(unittest.TestCase):
     def test_valid_hmac(self):
         token = settings.BOT_TOKEN
         params = {
-            "auth_date": "1710000000",
+            "auth_date": str(int(__import__("time").time())),   # logins older than 24h are rejected
             "query_id": "AAHdF6IQAAAAAN0XohD72r8V",
             "user": '{"id":12345,"first_name":"Diwali","username":"diwali_player"}'
         }

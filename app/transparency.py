@@ -15,11 +15,11 @@ EXCLUSION_CHOICES_DAYS = (1, 7, 30)
 
 # Values below are exact math from betting_engine.py (see tests/test_odds_table.py).
 _ODDS: List[Dict[str, Any]] = [
-    {"id": "dice", "name": "High-Low & Odd-Even Dice", "win_chance": 50.0, "payout": 1.90, "rtp": 95.0,
+    {"id": "dice", "name": "High-Low & Odd-Even Dice", "win_chance": 50.0, "payout": 1.85, "rtp": 92.5,
      "note": "Fair 1d6. High 4-6, Low 1-3, Odd, Even."},
     {"id": "mines", "name": "Cyber Mines", "win_chance": "depends on mines", "payout": "up to 5x", "rtp": "90% at every cash-out",
      "note": "Pick 3-12 mines on a 25-tile board and reveal as many safe tiles as you like. Each safe tile pays the true odds x 90%, capped at 5x (the hand then cashes out for you)."},
-    {"id": "coinflip", "name": "Cyber Coinflip", "win_chance": 47.5, "payout": 1.90, "rtp": 90.25,
+    {"id": "coinflip", "name": "Cyber Coinflip", "win_chance": 47.5, "payout": 1.85, "rtp": 87.9,
      "note": "Fixed 47.5% chance. Heads or tails makes no difference."},
     {"id": "roulette", "name": "Roulette (colour & table bets)", "win_chance": 48.6, "payout": "1.9x colour/odd/even/low/high", "rtp": 92.4,
      "note": "European wheel, 37 pockets, zero is green. Red/Black/Odd/Even/Low/High 1.9x (92.4%), Dozens 2.7x (87.6%), single number 30x (81.1%). Several chips per spin allowed; 0 loses every outside bet."},
@@ -33,7 +33,7 @@ _ODDS: List[Dict[str, Any]] = [
      "note": "Bullseye 1 in 6, inner ring 2 in 6, otherwise lose."},
     {"id": "slots", "name": "Slots", "win_chance": 62.5, "payout": "1.1x / 2.5x / 4.0x", "rtp": 79.8,
      "note": "Pairs 1.1x (56%), triples 2.5x (5%), 777 pays 4.0x (1.6%)."},
-    {"id": "7up", "name": "7 Up / 7 Down", "win_chance": "41.7 (up/down), 16.7 (exact 7)", "payout": "1.9x / 4.5x", "rtp": "79.2% / 75.0%",
+    {"id": "7up", "name": "7 Up / 7 Down", "win_chance": "41.7 (up/down), 16.7 (exact 7)", "payout": "1.85x / 4.5x", "rtp": "77.1% / 75.0%",
      "note": "Two dice. Up = total over 7, Down = under 7."},
     {"id": "crash", "name": "Satoshi Crash", "win_chance": "90% / target (e.g. 60% at 1.5x)", "payout": "your target 1.10-1.90x", "rtp": 90.0,
      "note": "Same 90% return at every target."},

@@ -96,7 +96,7 @@ function openGame(id) {
 }
 VIEWS.convert = async () => {
   const rates = { pearls: 80, tickets: 40 }; const w = S.wallet || {};
-  view().innerHTML = `<h2>Enchant converter</h2><div class="panel"><b>🧪 Turn resources into enchants</b><p class="hint" style="margin:6px 0 0">🔮 80 pearls = 1 ✨ · 🎟 40 tickets = 1 ✨<br><b>One way only.</b> Enchants cannot be turned back.</p></div>
+  view().innerHTML = `<h2>Enchant converter</h2><div class="panel"><b>🧪 Turn resources into enchants</b><p class="hint" style="margin:6px 0 0">🔮 80 pearls = 1 🧪 · 🎟 40 tickets = 1 🧪<br><b>One way only.</b> Enchants cannot be turned back.</p></div>
   <div class="panel"><div class="seg" id="cres"><button data-r="pearls" class="${S.res === "pearls" ? "on" : ""}">🔮 Pearls<small>${fmt(w.pearls_balance)}</small></button><button data-r="tickets" class="${S.res === "tickets" ? "on" : ""}">🎟 Tickets<small>${fmt(w.tickets_balance)}</small></button></div>
   <div style="margin-top:12px"><input class="input" id="camt" type="number" inputmode="numeric" placeholder="Amount to convert"></div>
   <div class="row" style="margin-top:8px"><button class="chip" data-p="25">25%</button><button class="chip" data-p="50">50%</button><button class="chip" data-p="100">All</button></div>

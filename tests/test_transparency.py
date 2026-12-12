@@ -75,7 +75,7 @@ def rtp_slots():
         v0=v-1; r=[v0&3,(v0>>2)&3,(v0>>4)&3]
         t+=4.0 if v==64 else 2.5 if v in (1,22,43) else 1.1 if len(set(r))<3 else 0
     return t/64*100
-checks={"coinflip":.44*1.9*100,"dice":.5*1.9*100,"dart":(1/6*2.5+2/6*1.2)*100,"slots":rtp_slots(),"wheel":sum([0,0,0,0,1.1,1.3,1.5,1.9])/8*100}
+checks={"coinflip":.475*1.85*100,"dice":.5*1.85*100,"dart":(1/6*2.5+2/6*1.2)*100,"slots":rtp_slots(),"wheel":sum([0,0,0.3,1.1,1.1,1.3,1.5,1.9])/8*100,"rps":(1.7+1)/3*100,"roulette":18/37*1.9*100,"crash":90.0}
 tbl={g["id"]:g["rtp"] for g in tr.get_odds_table()["games"]}
 for k,v in checks.items():
     good=abs(tbl[k]-v)<0.06; ok&=good; print("E odds",k,tbl[k],round(v,2),"OK" if good else "MISMATCH")

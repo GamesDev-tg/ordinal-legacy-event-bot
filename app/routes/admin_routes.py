@@ -77,9 +77,8 @@ def api_tier_distribution(admin_id: int, authorization: Optional[str] = Header(N
         })
     return {"success": True, "distribution": dist}
 
-@router.get("/export_rewards", response_model=List[RewardExportRow])
-def api_export_rewards(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
-    check_admin(admin_id, authorization, x_telegram_id)
+def export_rewards_rows():
+    """Plain function (no web login): used by the web route below AND by the bot's /exportrewards, which has already checked is_admin."""
     conn = get_db_connection()
     users = conn.execute('''
         SELECT telegram_id, username, first_name, points_total, tier_level
@@ -132,9 +131,16 @@ def api_export_rewards(admin_id: int, authorization: Optional[str] = Header(None
         rank += 1
     return export_rows
 
+@router.get("/export_rewards", response_model=List[RewardExportRow])
+def api_export_rewards(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
+    check_admin(admin_id, authorization, x_telegram_id)
+    return export_rewards_rows()
+
+
 @router.get("/export_rewards_csv")
 def api_export_rewards_csv(admin_id: int, authorization: Optional[str] = Header(None), x_telegram_id: Optional[str] = Header(None)):
-    rows = api_export_rewards(admin_id, authorization, x_telegram_id)
+    check_admin(admin_id, authorization, x_telegram_id)
+    rows = export_rewards_rows()
     csv_lines = ["Rank,Telegram ID,Username,First Name,Points Total,Tier Level,Tier Name,Reward Category,Reward Details"]
     for r in rows:
         uname = r.username or ""

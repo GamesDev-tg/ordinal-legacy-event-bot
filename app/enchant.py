@@ -10,11 +10,26 @@ ICON = {"pearls": "🔮", "tickets": "🎟", "enchants": "🧪"}
 MAX_PER_CONVERSION = 1000                # enchants per request (sanity limit)
 
 
+_COL_OK = False
+
+
 def ensure_column(conn) -> None:
+    """Adds resource_wallets.enchants_balance once per process. PostgreSQL-safe (IF NOT EXISTS) and committed."""
+    global _COL_OK
+    if _COL_OK:
+        return
+    from app.database import is_postgres
+    if is_postgres():
+        conn.execute("ALTER TABLE resource_wallets ADD COLUMN IF NOT EXISTS enchants_balance DOUBLE PRECISION DEFAULT 0")
+    else:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(resource_wallets)").fetchall()]
+        if "enchants_balance" not in cols:
+            conn.execute("ALTER TABLE resource_wallets ADD COLUMN enchants_balance REAL DEFAULT 0")
     try:
-        conn.execute("ALTER TABLE resource_wallets ADD COLUMN enchants_balance DOUBLE PRECISION DEFAULT 0")
+        conn.commit()
     except Exception:
-        pass                              # column already exists
+        pass
+    _COL_OK = True
 
 
 def get_balance(conn, telegram_id: int) -> float:
@@ -60,9 +75,7 @@ def convert(telegram_id: int, resource_type: str, amount: float) -> Dict[str, An
             new_bal = _wallet_bal(conn, telegram_id, col)
             e_bal = get_balance(conn, telegram_id)
             conn.execute("INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note) VALUES (?, ?, 'convert', ?, ?, ?, ?)",
-                         (telegram_id, resource_type, -cost, new_bal, f"CNV-{telegram_id}", f"Converted {cost:g} {resource_type} -> {n} enchants (one-way)"))
-            conn.execute("INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note) VALUES (?, 'enchants', 'convert_in', ?, ?, ?, ?)",
-                         (telegram_id, n, e_bal, f"CNV-{telegram_id}", f"+{n} enchants from {cost:g} {resource_type}"))
+                         (telegram_id, resource_type, -cost, new_bal, f"CNV-{telegram_id}", f"Converted {cost:g} {resource_type} -> {n} enchants (one-way). Enchant balance now {e_bal:g}"))
     finally:
         conn.close()
     return {"success": True, "enchants_added": n, "cost": cost, "resource_type": resource_type, "new_balance": new_bal, "enchants_balance": e_bal,

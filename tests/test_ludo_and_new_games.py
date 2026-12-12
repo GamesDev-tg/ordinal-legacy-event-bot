@@ -165,7 +165,7 @@ class TestLudoAndNewGames(unittest.TestCase):
 
         # Mock random.randint to return 6
         import unittest.mock
-        with unittest.mock.patch("random.randint", return_value=6):
+        with unittest.mock.patch("app.ludo_engine.random.randint", return_value=6):   # ludo now uses an unpredictable SystemRandom instance
             res = roll_ludo_dice(g["id"], self.u1)
             self.assertTrue(res["success"])
             self.assertTrue(res["auto_moved"])
