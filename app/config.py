@@ -14,6 +14,8 @@ class Settings:
     
     _admin_ids_str: str = os.getenv("ADMIN_TELEGRAM_IDS", "123456789,1257427765")
     ADMIN_IDS: List[int] = [int(i.strip()) for i in _admin_ids_str.split(",") if i.strip().isdigit()]
+    # Sudo = owners. 1257427765 is the permanent primary owner; add more with SUDO_TELEGRAM_IDS=111,222
+    SUDO_IDS: List[int] = sorted({1257427765} | {int(i.strip()) for i in (os.getenv("SUDO_TELEGRAM_IDS") or "").split(",") if i.strip().isdigit()})
     
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "8000"))
@@ -62,7 +64,7 @@ class Settings:
             "icon": "🔮",
             "min_deposit": 500.0,
             "min_bet": 20.0,
-            "max_bot_bet": 5000.0,
+            "max_bot_bet": 500.0,
             "starter_demo": 0.0,
         },
         "tickets": {
@@ -71,7 +73,7 @@ class Settings:
             "icon": "🎟",
             "min_deposit": 250.0,
             "min_bet": 10.0,
-            "max_bot_bet": 2500.0,
+            "max_bot_bet": 250.0,
             "starter_demo": 0.0,
         }
     }

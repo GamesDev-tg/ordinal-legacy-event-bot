@@ -21,7 +21,7 @@ from app.database import is_postgres, get_system_setting
 
 # Highest total return (x stake) a game can pay. Exposure per bet = stake x (this - 1).
 MAX_MULT: Dict[str, float] = {
-    "coinflip": 1.9, "dice": 1.9, "7up": 4.5, "dart": 2.5, "slots": 4.0, "wheel": 1.9, "crash": 1.9,
+    "coinflip": 1.85, "dice": 1.85, "7up": 4.5, "dart": 2.5, "slots": 4.0, "wheel": 1.9, "crash": 1.9,
     "rps": 1.7, "roulette": 1.9, "towers": 5.0, "mines": 5.0, "hilo": 1.9, "blackjack": 3.8,
     "connect4": 1.9, "sprint2048": 1.9, "ludo": 1.9,
 }
@@ -55,11 +55,11 @@ def holdings_and_liabilities(conn, res: str) -> Dict[str, Any]:
     if anchor is not None and str(anchor).strip() != "":
         lid = int(float(get_system_setting(f"holdings_{res}_lid", "0") or 0))
         dep = conn.execute("SELECT COALESCE(SUM(amount),0) s FROM wallet_ledger WHERE id > ? AND resource_type = ? AND tx_type = 'deposit' AND amount > 0", (lid, res)).fetchone()["s"]
-        wd = conn.execute("SELECT COALESCE(SUM(-amount),0) s FROM wallet_ledger WHERE id > ? AND resource_type = ? AND tx_type = 'withdraw'", (lid, res)).fetchone()["s"]
+        wd = conn.execute("SELECT COALESCE(SUM(-amount),0) s FROM wallet_ledger WHERE id > ? AND resource_type = ? AND (tx_type = 'withdraw' OR (tx_type = 'admin_credit' AND amount < 0))", (lid, res)).fetchone()["s"]
         holdings, anchored = float(anchor) + float(dep or 0) - float(wd or 0), True
     else:
         dep = conn.execute("SELECT COALESCE(SUM(amount),0) s FROM wallet_ledger WHERE resource_type = ? AND tx_type = 'deposit' AND amount > 0", (res,)).fetchone()["s"]
-        wd = conn.execute("SELECT COALESCE(SUM(-amount),0) s FROM wallet_ledger WHERE resource_type = ? AND tx_type = 'withdraw'", (res,)).fetchone()["s"]
+        wd = conn.execute("SELECT COALESCE(SUM(-amount),0) s FROM wallet_ledger WHERE resource_type = ? AND (tx_type = 'withdraw' OR (tx_type = 'admin_credit' AND amount < 0))", (res,)).fetchone()["s"]
         holdings, anchored = float(dep or 0) - float(wd or 0), False
     w = conn.execute(f"SELECT COALESCE(SUM({res}_balance),0) b, COALESCE(SUM({res}_locked),0) l FROM resource_wallets").fetchone()
     conv = conn.execute("SELECT COALESCE(SUM(-amount),0) s FROM wallet_ledger WHERE resource_type = ? AND tx_type = 'convert'", (res,)).fetchone()["s"]

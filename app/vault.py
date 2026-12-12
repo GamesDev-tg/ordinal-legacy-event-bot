@@ -46,7 +46,7 @@ def get_vault_report() -> Dict[str, Any]:
             promo = conn.execute(
                 "SELECT COALESCE(SUM(amount),0) s FROM wallet_ledger WHERE tx_type = 'admin_credit' AND amount > 0 AND resource_type = ?", (r,)).fetchone()
             wd = conn.execute(
-                "SELECT COALESCE(SUM(-amount),0) s, COUNT(*) c FROM wallet_ledger WHERE tx_type = 'withdraw' AND resource_type = ?", (r,)).fetchone()
+                "SELECT COALESCE(SUM(-amount),0) s, COUNT(*) c FROM wallet_ledger WHERE (tx_type = 'withdraw' OR (tx_type = 'admin_credit' AND amount < 0)) AND resource_type = ?", (r,)).fetchone()
             pend = conn.execute(
                 "SELECT COALESCE(SUM(amount),0) s, COUNT(*) c FROM deposit_requests WHERE status = 'pending' AND resource_type = ?", (r,)).fetchone()
             liab = conn.execute(

@@ -108,7 +108,12 @@ class TestAdmin(unittest.TestCase):
             admin_telegram_id=self.admin_id,
             query=f"UPDATE users SET diya_wicks = 7 WHERE telegram_id = {self.target_user}"
         )
-        res = api_admin_query(req)
+        import os
+        os.environ["ALLOW_ADMIN_SQL_WRITE"] = "1"   # raw SQL writes are off by default now
+        try:
+            res = api_admin_query(req)
+        finally:
+            os.environ.pop("ALLOW_ADMIN_SQL_WRITE", None)
         self.assertTrue(res.success)
         self.assertEqual(res.query_type, "UPDATE")
         self.assertEqual(res.rows_affected, 1)

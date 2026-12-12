@@ -22,12 +22,12 @@ BETTING_GAMES = {
         "name": "Cyber Coinflip",
         "icon": "🪙",
         "category": "instant",
-        "tagline": "Heads or Tails • Instant 1.8x PvP / 1.9x Bot",
+        "tagline": "Heads or Tails • Instant 1.8x PvP / 1.85x Bot",
         "supports_pvp": True,
         "supports_bot": True,
         "pvp_multiplier": 1.80,
-        "bot_multiplier": 1.90,
-        "bot_odds_info": "47.5% Win Chance • 1.90x Return (90.25% RTP)",
+        "bot_multiplier": 1.85,
+        "bot_odds_info": "47.5% Win Chance • 1.85x Return (87.9% RTP)",
     },
     "dice": {
         "id": "dice",
@@ -38,20 +38,20 @@ BETTING_GAMES = {
         "supports_pvp": True,
         "supports_bot": True,
         "pvp_multiplier": 1.80,
-        "bot_multiplier": 1.90,
-        "bot_odds_info": "Pick High (H), Low (L), Odd, or Even • 1.90x",
+        "bot_multiplier": 1.85,
+        "bot_odds_info": "Pick High (H), Low (L), Odd, or Even • 1.85x",
     },
     "mines": {
         "id": "mines",
         "name": "Cyber Mines",
         "icon": "💣",
         "category": "instant",
-        "tagline": "5x5 Bomb Grid • Cash out up to 1.90x or PvP Survival",
+        "tagline": "5x5 grid • choose 3-12 mines • cash out up to 5x or PvP Survival",
         "supports_pvp": True,
         "supports_bot": True,
         "pvp_multiplier": 1.80,
-        "bot_multiplier": 1.90,
-        "bot_odds_info": "6 Hidden Mines • 1.2x / 1.5x / 1.9x Cashout",
+        "bot_multiplier": 5.00,
+        "bot_odds_info": "3-12 mines • true odds x 90% • capped at 5x",
     },
     "crash": {
         "id": "crash",
@@ -87,7 +87,7 @@ BETTING_GAMES = {
         "supports_bot": True,
         "pvp_multiplier": 1.80,
         "bot_multiplier": 1.90,
-        "bot_odds_info": "1 Hit 1.35x • 2 Hits 1.90x",
+        "bot_odds_info": "Chain correct guesses • real odds • up to 1.9x",
     },
     "rps": {
         "id": "rps",
@@ -130,12 +130,12 @@ BETTING_GAMES = {
         "name": "7UP / 7DOWN (2d6)",
         "icon": "7️⃣",
         "category": "instant",
-        "tagline": "Roll 2 Live Dice: Under 7 (1.9x) • Over 7 (1.9x) • Lucky 7 (4.5x!)",
+        "tagline": "Roll 2 Live Dice: Under 7 (1.85x) • Over 7 (1.85x) • Lucky 7 (4.5x!)",
         "supports_pvp": False,
         "supports_bot": True,
         "pvp_multiplier": 1.80,
         "bot_multiplier": 4.50,
-        "bot_odds_info": "Down 2-6 (1.9x) • Up 8-12 (1.9x) • Exact 7 (4.5x)",
+        "bot_odds_info": "Down 2-6 (1.85x) • Up 8-12 (1.85x) • Exact 7 (4.5x)",
     },
     "dart": {
         "id": "dart",
@@ -180,7 +180,8 @@ _SECURE_RNG = secrets.SystemRandom()
 # One honest house edge for the games below: every game that uses BOT_RTP returns
 # about 90% of stakes on average (10% house edge). Published on /api/bet/odds.
 BOT_RTP = 0.90
-COINFLIP_WIN_PER_1000 = 475           # 47.5% x 1.90 = 90.25% RTP
+HOUSE_EVEN_PAYOUT = 1.85               # coinflip, dice and 7 up/down pay 1.85x (owner decision: stops Martingale-style play)
+COINFLIP_WIN_PER_1000 = 475           # 47.5% x 1.85 = 87.9% RTP
 WHEEL_SEGMENTS = [0.0, 0.0, 0.3, 1.1, 1.1, 1.3, 1.5, 1.9]   # mean 0.90
 RPS_WIN_MULT = 1.70                   # win 1/3 x 1.70 + tie 1/3 x 1.00 = 90.0% RTP
 TOWERS_MULT = games_v2.TOWERS_MULT   # 1-6 floors, 3 of 4 doors safe per floor: ~90% RTP at every height
@@ -198,6 +199,15 @@ def is_demo_account(telegram_id: int, username: Optional[str] = None) -> bool:
     if username and username.startswith("player_9") and 900000000 <= telegram_id <= 999999999:
         return True
     return False
+
+def _is_demo(conn, telegram_id: int) -> bool:
+    """Demo/guest check using the REAL username (an id range alone never marks a real Telegram user as demo)."""
+    try:
+        r = conn.execute("SELECT username FROM users WHERE telegram_id = ?", (telegram_id,)).fetchone()
+        return is_demo_account(telegram_id, r["username"] if r else None)
+    except Exception:
+        return False
+
 
 def ensure_wallet(conn, telegram_id: int) -> Dict[str, Any]:
     """Ensures a resource_wallets row exists for telegram_id; returns dict."""
@@ -408,7 +418,7 @@ def _release_and_settle_pvp(conn, match_row: dict, winner_id: int):
             (winner_id, resource_type, payout, _wallet_bal(conn, winner_id, bal_col), match_id, f"Won PvP {match_row['game_type']} (1.80x)")
         )
 
-        if not is_demo_account(winner_id) and not is_demo_account(loser_id):
+        if not _is_demo(conn, winner_id) and not _is_demo(conn, loser_id):
             conn.execute(
                 f"UPDATE house_treasury SET {res_col} = {res_col} + ?, {rake_col} = {rake_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
                 (house_fee, house_fee)
@@ -467,7 +477,7 @@ def _settle_bot_match(conn, match_id: str, player_id: int, resource_type: str, s
         (player_id, resource_type, tx_type, payout, new_bal, match_id, f"Bot {game_type} ({payout_multiplier}x)")
     )
 
-    if not is_demo_account(player_id):
+    if not _is_demo(conn, player_id):
         conn.execute(
             f"UPDATE house_treasury SET {res_col} = {res_col} + ?, {bot_col} = {bot_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
             (net_house_delta, net_house_delta)
@@ -494,7 +504,7 @@ def _hilo_next_info(card: int, cur_mult: float = 1.0) -> Dict[str, Any]:
     return info
 
 def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, game_type: str = "", profit_units: Optional[float] = None):
-    if is_demo_account(player_id):
+    if _is_demo(conn, player_id):
         if stake > settings.SUPPORTED_RESOURCES[resource_type]["max_bot_bet"]:
             raise HTTPException(status_code=400, detail=f"Max bet for {resource_type} is {settings.SUPPORTED_RESOURCES[resource_type]['max_bot_bet']}.")
         return
@@ -552,6 +562,27 @@ def create_deposit_request(telegram_id: int, resource_type: str, amount: float, 
         "message": f"Deposit {dep_id} logged! Send {amt} {settings.SUPPORTED_RESOURCES[resource_type]['name']} to {settings.DEPOSIT_ACCOUNT_USERNAME} (ID: {settings.DEPOSIT_ACCOUNT_ID}). Admins will verify & credit shortly."
     }
 
+def _admin_cap(resource_type: str, kind: str) -> float:
+    """Per-action and per-day limits for NON-sudo admins (sudo is unlimited). Tune with env vars."""
+    import os
+    base = {"pearls": 2000.0, "tickets": 1000.0}[resource_type]
+    env = os.getenv(f"ADMIN_{kind.upper()}_CAP_{resource_type.upper()}", "")
+    return float(env) if env.strip() else (base if kind == "single" else base * 3)
+
+
+def _enforce_admin_cap(conn, admin_id: int, resource_type: str, amount: float, what: str) -> None:
+    if admin_id in settings.SUDO_IDS:
+        return
+    single, daily = _admin_cap(resource_type, "single"), _admin_cap(resource_type, "daily")
+    if amount > single:
+        raise HTTPException(status_code=403, detail=f"👑 {what} of {amount:g} {resource_type} is above the {single:g} limit for admins. A sudo owner must do it.")
+    since = "NOW() - INTERVAL '1 day'" if is_postgres() else "datetime('now','-1 day')"
+    used = conn.execute("SELECT COALESCE(SUM(amount),0) s FROM wallet_ledger WHERE resource_type = ? AND amount > 0 AND created_at >= " + since +
+                        " AND (ref_id = ? OR (tx_type = 'deposit' AND note LIKE ?))", (resource_type, f"ADM-{admin_id}", f"%by admin {admin_id}%")).fetchone()["s"]
+    if float(used or 0) + amount > daily:
+        raise HTTPException(status_code=403, detail=f"👑 Your daily admin limit of {daily:g} {resource_type} is used up. A sudo owner can continue.")
+
+
 def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Dict[str, Any]:
     conn = get_db_connection()
     try:
@@ -565,6 +596,8 @@ def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Di
             target_uid = req["telegram_id"]
             res_type = req["resource_type"]
             amt = _fmt_amt(req["amount"])
+            if approve:
+                _enforce_admin_cap(conn, admin_id, res_type, amt, "Approving a deposit")
 
             claim = conn.execute(
                 "UPDATE deposit_requests SET status = ? WHERE id = ? AND status = 'pending'",
@@ -590,7 +623,7 @@ def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Di
             conn.execute(
                 '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
                    VALUES (?, ?, 'deposit', ?, ?, ?, ?)''',
-                (target_uid, res_type, amt, new_bal, deposit_id, f"Verified transfer to {settings.DEPOSIT_ACCOUNT_USERNAME}")
+                (target_uid, res_type, amt, new_bal, deposit_id, f"Verified transfer to {settings.DEPOSIT_ACCOUNT_USERNAME} (approved by admin {admin_id})")
             )
             conn.execute(
                 "UPDATE deposit_requests SET status = 'credited', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -609,31 +642,26 @@ def process_deposit_request(deposit_id: str, admin_id: int, approve: bool) -> Di
         conn.close()
 
 def admin_credit_user_resource(target_uid: int, resource_type: str, amount: float, admin_id: int, note: str = "Admin Deposit Credit") -> Dict[str, Any]:
-    if resource_type not in settings.SUPPORTED_RESOURCES and resource_type != "enchants":
-        raise HTTPException(status_code=400, detail="Resource must be 'pearls', 'tickets', or 'enchants'.")
+    if resource_type not in settings.SUPPORTED_RESOURCES:
+        raise HTTPException(status_code=400, detail="Resource must be 'pearls' or 'tickets'.")
     amt = _fmt_amt(amount)
     conn = get_db_connection()
     try:
         with conn:
+            if amt > 0:
+                _enforce_admin_cap(conn, admin_id, resource_type, amt, "A credit")
             u = conn.execute("SELECT telegram_id FROM users WHERE telegram_id = ?", (target_uid,)).fetchone()
             if not u:
                 from app.bot import register_user_if_new
                 register_user_if_new(target_uid, f"player_{target_uid}", f"Player_{target_uid}")
             ensure_wallet(conn, target_uid)
             bal_col = f"{resource_type}_balance"
-            if resource_type == "enchants":
-                conn.execute(
-                    f"UPDATE resource_wallets SET {bal_col} = CASE WHEN COALESCE({bal_col}, 0) + ? < 0 THEN 0 ELSE COALESCE({bal_col}, 0) + ? END, "
-                    "updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-                    (amt, amt, target_uid)
-                )
-            else:
-                dep_col = f"total_{resource_type}_deposited"
-                conn.execute(
-                    f"UPDATE resource_wallets SET {bal_col} = CASE WHEN {bal_col} + ? < 0 THEN 0 ELSE {bal_col} + ? END, "
-                    f"{dep_col} = {dep_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
-                    (amt, amt, amt if amt > 0 else 0.0, target_uid)
-                )
+            dep_col = f"total_{resource_type}_deposited"
+            conn.execute(
+                f"UPDATE resource_wallets SET {bal_col} = CASE WHEN {bal_col} + ? < 0 THEN 0 ELSE {bal_col} + ? END, "
+                f"{dep_col} = {dep_col} + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?",
+                (amt, amt, amt if amt > 0 else 0.0, target_uid)
+            )
             new_bal = _wallet_bal(conn, target_uid, bal_col)
             conn.execute(
                 '''INSERT INTO wallet_ledger (telegram_id, resource_type, tx_type, amount, balance_after, ref_id, note)
@@ -717,10 +745,10 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 choice = str(payload.get("choice", "heads")).lower()
                 if choice not in ("heads", "tails"):
                     choice = "heads"
-                # 47.5% win chance -> 1.90x payout (90.25% RTP)
+                # 47.5% win chance -> 1.85x payout (87.9% RTP)
                 win = (secrets.randbelow(1000) < COINFLIP_WIN_PER_1000)
                 landed = choice if win else ("tails" if choice == "heads" else "heads")
-                mult = 1.90 if win else 0.0
+                mult = HOUSE_EVEN_PAYOUT if win else 0.0
                 outcome_detail = {"choice": choice, "landed": landed, "won": win}
 
             elif game_type == "dice":
@@ -742,7 +770,7 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 else:
                     win = roll in (2, 4, 6)
 
-                mult = 1.90 if win else 0.0
+                mult = HOUSE_EVEN_PAYOUT if win else 0.0
                 outcome_detail = {
                     "choice": mode,
                     "roll": roll,
@@ -760,10 +788,10 @@ def play_instant_bot_bet(player_id: int, game_type: str, resource_type: str, sta
                 total = d1 + d2
                 if mode == "down":
                     win = total < 7
-                    mult = 1.90 if win else 0.0
+                    mult = HOUSE_EVEN_PAYOUT if win else 0.0
                 elif mode == "up":
                     win = total > 7
-                    mult = 1.90 if win else 0.0
+                    mult = HOUSE_EVEN_PAYOUT if win else 0.0
                 else:
                     win = total == 7
                     mult = 4.50 if win else 0.0

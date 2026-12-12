@@ -242,7 +242,7 @@ def render_festival_switch_menu() -> Tuple[str, dict]:
     }
     return text, keyboard
 
-def render_welcome_for_current_festival(user: dict, first_name: str, is_verified: bool = True) -> Tuple[str, dict]:
+def _render_welcome_base(user: dict, first_name: str, is_verified: bool = True) -> Tuple[str, dict]:
     """Renders the appropriate /start welcome message and menu based on the active festival theme."""
     theme = get_active_festival()
     cfg = get_festival_config(theme)
@@ -359,3 +359,20 @@ def render_welcome_for_current_festival(user: dict, first_name: str, is_verified
             ]
         }
         return msg, keyboard
+
+def render_welcome_for_current_festival(user: dict, first_name: str, is_verified: bool = True) -> Tuple[str, dict]:
+    """Welcome message for the active theme, always with the Bet Arena front and centre."""
+    msg, keyboard = _render_welcome_base(user, first_name, is_verified)
+    try:
+        uid = user["telegram_id"]
+        arena_url = settings.MINI_APP_URL.rstrip("/") + "/arena"
+        msg += ("\n\n🎰 <b>Bet Arena</b>: Blackjack, Roulette (pick your colour), Mines, Towers, Hi-Lo, Dice, Crash and more. "
+                "Every game shows its true odds. Convert resources into 🧪 enchants with /convert.")
+        rows = list(keyboard.get("inline_keyboard", []))
+        rows.insert(0, [{"text": "🎰 Open Bet Arena", "web_app": {"url": arena_url}}])
+        rows.insert(1, [{"text": "🃏 Blackjack", "callback_data": "bet_menu:blackjack"}, {"text": "🎡 Roulette", "callback_data": "bet_menu:roulette"}, {"text": "🎮 All games", "callback_data": "bet_menu:all"}])
+        keyboard = {**keyboard, "inline_keyboard": rows}
+    except Exception:
+        pass
+    return msg, keyboard
+

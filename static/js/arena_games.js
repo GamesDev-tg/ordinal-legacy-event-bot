@@ -62,7 +62,7 @@ G.dice = (host, c) => {
   u.st.innerHTML = ""; const die = dieEl(1); u.st.appendChild(die);
   const ch = choice($("#o", u.op), [{ v: "high", l: "High", s: "4-6" }, { v: "low", l: "Low", s: "1-3" }, { v: "odd", l: "Odd", s: "1 3 5" }, { v: "even", l: "Even", s: "2 4 6" }], "high");
   const sb = stakeBar(u.sb, c, "dice", () => upd()); u.sb.parentElement.insertAdjacentHTML("afterend", `<button class="cta" id="go"></button>`); const go = $("#go", host);
-  const upd = () => go.textContent = `Roll · win ${c.fmt(sb.get() * 1.9)} ${c.ICON[c.S.res]}`; upd(); go.disabled = !sb.open;
+  const upd = () => go.textContent = `Roll · win ${c.fmt(sb.get() * 1.85)} ${c.ICON[c.S.res]}`; upd(); go.disabled = !sb.open;
   go.onclick = async () => { if (c.S.busy) return; lock(c, host, true); u.res.innerHTML = ""; try {
     const r = await roll(c, [die], null, instant(c, "dice", sb.get(), { choice: ch.get() })); setDie(die, r.outcome.roll);
     await c.refresh(); showResult(c, u.res, { ...kindOf(r), title: `You rolled ${r.outcome.roll}` }); } catch (e) { c.toast(e.message, true); } finally { lock(c, host, false); go.disabled = !sb.open; } };
@@ -73,7 +73,7 @@ G.coinflip = (host, c) => {
   const u = frame(host, `<div class="coinwrap"><div class="coin" id="coin"><div>H</div><div class="t">T</div></div></div>`, `<div id="o"></div>`, "");
   const ch = choice($("#o", u.op), [{ v: "heads", l: "Heads" }, { v: "tails", l: "Tails" }], "heads");
   const sb = stakeBar(u.sb, c, "coinflip", () => upd()); u.sb.parentElement.insertAdjacentHTML("afterend", `<button class="cta" id="go"></button>`); const go = $("#go", host), coin = $("#coin", host);
-  const upd = () => go.textContent = `Flip · win ${c.fmt(sb.get() * 1.9)} ${c.ICON[c.S.res]}`; upd(); go.disabled = !sb.open; let ang = 0;
+  const upd = () => go.textContent = `Flip · win ${c.fmt(sb.get() * 1.85)} ${c.ICON[c.S.res]}`; upd(); go.disabled = !sb.open; let ang = 0;
   go.onclick = async () => { if (c.S.busy) return; lock(c, host, true); u.res.innerHTML = ""; try {
     ang += 720; coin.style.transform = `rotateY(${ang}deg)`; const r = await instant(c, "coinflip", sb.get(), { choice: ch.get() });
     ang = Math.ceil(ang / 360) * 360 + 1080 + (r.outcome.landed === "tails" ? 180 : 0); coin.style.transform = `rotateY(${ang}deg)`; await c.sleep(1500);
@@ -95,7 +95,7 @@ G.rps = (host, c) => {
 /* ---------- 7 UP / DOWN ---------- */
 G["7up"] = (host, c) => {
   const u = frame(host, `<div class="dice2"></div>`, `<div id="o"></div>`, ""); const d1 = dieEl(3), d2 = dieEl(4); $(".dice2", host).append(d1, d2);
-  const ch = choice($("#o", u.op), [{ v: "down", l: "Under 7", s: "pays 1.9×" }, { v: "7", l: "Exactly 7", s: "pays 4.5×" }, { v: "up", l: "Over 7", s: "pays 1.9×" }], "up");
+  const ch = choice($("#o", u.op), [{ v: "down", l: "Under 7", s: "pays 1.85×" }, { v: "7", l: "Exactly 7", s: "pays 4.5×" }, { v: "up", l: "Over 7", s: "pays 1.85×" }], "up");
   const sb = stakeBar(u.sb, c, "7up", () => {}); u.sb.parentElement.insertAdjacentHTML("afterend", `<button class="cta" id="go">Roll both dice</button>`); const go = $("#go", host); go.disabled = !sb.open;
   go.onclick = async () => { if (c.S.busy) return; lock(c, host, true); u.res.innerHTML = ""; try {
     const r = await roll(c, [d1, d2], null, instant(c, "7up", sb.get(), { choice: ch.get() })); setDie(d1, r.outcome.die1); setDie(d2, r.outcome.die2);

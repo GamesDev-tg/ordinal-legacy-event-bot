@@ -18,17 +18,18 @@ def _src(ref: str, tx: str) -> str:
 def trace_user(conn, uid: int) -> Dict[str, Any]:
     w = conn.execute("SELECT * FROM resource_wallets WHERE telegram_id = ?", (uid,)).fetchone()
     u = conn.execute("SELECT username, first_name FROM users WHERE telegram_id = ?", (uid,)).fetchone()
-    by_type = [dict(r) for r in conn.execute(
-        "SELECT resource_type r, tx_type t, COUNT(*) n, ROUND(SUM(amount),2) s, MIN(created_at) first, MAX(created_at) last FROM wallet_ledger "
-        "WHERE telegram_id = ? GROUP BY resource_type, tx_type ORDER BY ABS(SUM(amount)) DESC", (uid,)).fetchall()]
+    _rd = lambda rows, keys: [{**dict(r), **{k: round(float(dict(r)[k] or 0), 2) for k in keys}} for r in rows]
+    by_type = _rd(conn.execute(
+        "SELECT resource_type r, tx_type t, COUNT(*) n, SUM(amount) s, MIN(created_at) first, MAX(created_at) last FROM wallet_ledger "
+        "WHERE telegram_id = ? GROUP BY resource_type, tx_type ORDER BY ABS(SUM(amount)) DESC", (uid,)).fetchall(), ["s"])
     big = [dict(r) for r in conn.execute(
         "SELECT id, created_at, resource_type r, tx_type t, amount, ref_id, note FROM wallet_ledger WHERE telegram_id = ? AND amount > 0 "
         "AND tx_type IN ('deposit','admin_credit','ad_reward','tip_in','referral_reward') ORDER BY amount DESC LIMIT 6", (uid,)).fetchall()]
-    tips_from = [dict(r) for r in conn.execute(
-        "SELECT note, ROUND(SUM(amount),2) s, COUNT(*) n FROM wallet_ledger WHERE telegram_id = ? AND tx_type = 'tip_in' GROUP BY note ORDER BY s DESC LIMIT 3", (uid,)).fetchall()]
-    games = [dict(r) for r in conn.execute(
-        "SELECT game_type g, resource_type r, mode, COUNT(*) n, ROUND(SUM(stake),2) staked, ROUND(SUM(COALESCE(payout_amount,0)),2) back FROM bet_matches "
-        "WHERE p1_id = ? AND status = 'finished' GROUP BY game_type, resource_type, mode ORDER BY SUM(COALESCE(payout_amount,0)-stake) DESC LIMIT 8", (uid,)).fetchall()]
+    tips_from = _rd(conn.execute(
+        "SELECT note, SUM(amount) s, COUNT(*) n FROM wallet_ledger WHERE telegram_id = ? AND tx_type = 'tip_in' GROUP BY note ORDER BY s DESC LIMIT 3", (uid,)).fetchall(), ["s"])
+    games = _rd(conn.execute(
+        "SELECT game_type g, resource_type r, mode, COUNT(*) n, SUM(stake) staked, SUM(COALESCE(payout_amount,0)) back FROM bet_matches "
+        "WHERE p1_id = ? AND status = 'finished' GROUP BY game_type, resource_type, mode ORDER BY SUM(COALESCE(payout_amount,0)-stake) DESC LIMIT 8", (uid,)).fetchall(), ["staked", "back"])
     return {"uid": uid, "name": (u["username"] or u["first_name"]) if u else str(uid), "wallet": dict(w) if w else {}, "by_type": by_type,
             "biggest_credits": big, "tips_from": tips_from, "games": games}
 
