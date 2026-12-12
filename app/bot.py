@@ -4752,6 +4752,28 @@ async def handle_bot_message(message: Dict[str, Any]):
             await send_telegram_message(chat_id, "⚠️ Failed to sync commands. Check bot token or server logs.")
         return
 
+    elif text == "/restart":
+        if not is_sudo(user_id):
+            await send_telegram_message(chat_id, "⛔ <b>Access Denied</b>: Sudo owner privileges required.")
+            return
+        import subprocess
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        try:
+            proc = subprocess.run(["git", "pull", "--ff-only"], cwd=repo_root, capture_output=True, text=True, timeout=30)
+            out = (proc.stdout or proc.stderr or "No output").strip()[:1000]
+            if proc.returncode != 0:
+                await send_telegram_message(chat_id, f"⚠️ <b>git pull failed</b> (exit {proc.returncode}):\n<pre>{html.escape(out)}</pre>")
+                return
+            await send_telegram_message(chat_id, f"🔄 <b>Updates fetched!</b>\n<pre>{html.escape(out)}</pre>\n\nRestarting bot process now...")
+        except Exception as e:
+            await send_telegram_message(chat_id, f"⚠️ <b>Restart aborted:</b> {html.escape(str(e))}")
+            return
+        async def _delayed_exit():
+            await asyncio.sleep(1.0)
+            os._exit(0)
+        asyncio.create_task(_delayed_exit())
+        return
+
     elif text == "/syncreferrals":
         if not is_admin(user_id):
             await send_telegram_message(chat_id, "⛔ *Access Denied*: Admin privileges required.")

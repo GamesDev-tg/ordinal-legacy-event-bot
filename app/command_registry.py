@@ -78,6 +78,7 @@ _R = [
  (["/broadcast"], A, "🛠 Admin tools", "Message all players"),
  (["/backup", "/snapshot"], A, "🛠 Admin tools", "Create a database backup"),
  (["/syncbot", "/synccommands", "/sync"], A, "🛠 Admin tools", "Refresh the Telegram command menus (per role) and the Arena menu button"),
+ (["/restart"], S, "👑 Owner / Sudo", "Pull latest git updates and restart the bot"),
  (["/syncreferrals"], A, "🛠 Admin tools", "Reconcile referral counters"),
  (["/exportrewards"], A, "🛠 Admin tools", "Export the rewards CSV"),
  (["/setlogschat", "/setlogs", "/setlog"], A, "🛠 Admin tools", "Set the log group"),
