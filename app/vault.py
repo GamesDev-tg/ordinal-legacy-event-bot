@@ -18,7 +18,7 @@ def _since(kind: str) -> str:
     return {"today": "date('now')", "week": "datetime('now','-7 day')", "month": "datetime('now','-30 day')"}[kind]
 
 
-_SRC = "CASE WHEN ref_id LIKE 'DEP-%' THEN 'manual' WHEN ref_id LIKE 'ADM-%' THEN 'admin' ELSE 'auto' END"
+_SRC = "CASE WHEN SUBSTR(ref_id, 1, 4) = 'DEP-' THEN 'manual' WHEN SUBSTR(ref_id, 1, 4) = 'ADM-' THEN 'admin' ELSE 'auto' END"
 _NAME = "COALESCE(NULLIF(u.username,''), NULLIF(u.first_name,''), CAST(l.telegram_id AS TEXT))"
 
 
