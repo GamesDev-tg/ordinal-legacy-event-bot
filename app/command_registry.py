@@ -16,7 +16,7 @@ _R = [
  (["/hilo"], U, "🎰 Bet Arena", "Hi-Lo: guess higher or lower, cash out"),
  (["/dice", "/flip", "/coin", "/rps", "/wheel", "/crash", "/7up", "/dart", "/slots"], U, "🎰 Bet Arena", "Quick bets, e.g. /dice p 100 high, /flip p 50 heads"),
  (["/odds"], U, "🎰 Bet Arena", "True odds and RTP of every game"),
- (["/convert"], U, "💰 Wallet", "Pearls/tickets to 🧪 enchants (80 / 40 per enchant, one-way): /convert p 800"),
+ (["/convert"], U, "💰 Wallet", "Chips/tickets to 🧪 enchants (80 / 40 per enchant, one-way): /convert p 800"),
  (["/wallet", "/balance", "/bal", "/w"], U, "💰 Wallet", "Your pearls, tickets and enchants"),
  (["/deposit", "/dep"], U, "💰 Wallet", "Submit a deposit claim: /dep p 500"),
  (["/withdraw"], U, "💰 Wallet", "Withdrawal status and request"),

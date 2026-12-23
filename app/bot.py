@@ -393,9 +393,9 @@ def _register_active_game_msg(chat_id: int, user_id: int, sent_res: Any) -> None
 def _build_bet_games_keyboard(user_id: int, is_private: bool = False) -> Dict[str, Any]:
     webapp_url = settings.MINI_APP_URL.rstrip("/") + "/arena"
     mini_btn = (
-        {"text": "🎁 Free Pearls (Watch Ads)", "web_app": {"url": webapp_url}}
+        {"text": "🎁 Free Chips (Watch Ads)", "web_app": {"url": webapp_url}}
         if is_private
-        else {"text": "🎁 Free Pearls (Watch Ads)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
+        else {"text": "🎁 Free Chips (Watch Ads)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
     )
     arena_row = ([[{"text": "🎰 ARENA: Blackjack, Roulette & every game", "web_app": {"url": settings.MINI_APP_URL.rstrip("/") + "/arena"}}]] if is_private else [])
     return {
@@ -1930,8 +1930,8 @@ async def handle_bot_message(message: Dict[str, Any]):
                     f"✅ <b>VOTE CONFIRMED!</b> 🗳️\n\n"
                     f"You voted for <b>{html.escape(str(v_res['candidate_name']))}</b>!\n"
                     f"🏆 Total Votes Now: <b>{v_res['total_votes']}</b>\n\n"
-                    f"Want to join the Showdown &amp; win Pearls/Tickets? Tap /showdown or /earn!",
-                    {"inline_keyboard": [[{"text": "🏆 Join Showdown", "callback_data": "showdown:home"}, {"text": "🎁 Free Pearls", "callback_data": "bet_menu:all"}]]},
+                    f"Want to join the Showdown &amp; win Chips/Chips? Tap /showdown or /earn!",
+                    {"inline_keyboard": [[{"text": "🏆 Join Showdown", "callback_data": "showdown:home"}, {"text": "🎁 Free Chips", "callback_data": "bet_menu:all"}]]},
                 )
                 try:
                     await send_telegram_message(
@@ -1965,8 +1965,8 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"• ⚔️ <b>Player vs Player (PvP)</b>: Win <b>1.80x</b> of your wager\n"
             f"• 🤖 <b>Player vs House Bot</b>: pays up to <b>1.85x–1.9x</b> on most games, exact odds in /odds\n\n"
             f"💰 <b>Your Resource Vault</b>:\n"
-            f"• 🪙 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (Locked: {w['pearls_locked']})\n"
-            f"• 🪙 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (Locked: {w['tickets_locked']})\n\n"
+            f"• 🪙 <b>Chips</b>: <code>{w['pearls_balance']}</code> (Locked: {w['pearls_locked']})\n"
+            f"• 🪙 <b>Chips</b>: <code>{w['tickets_balance']}</code> (Locked: {w['tickets_locked']})\n\n"
             f"📥 <b>Deposit Account</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
             f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Open'}\n\n"
             f"🎮 <i>Tap below to open the Arena app or play right here in chat!</i>"
@@ -2046,7 +2046,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             g_id = "coinflip" if parts[1].lower() == "flip" else parts[1].lower()
             res_t = res_alias.get(parts[2].lower(), parts[2].lower())
             if res_t not in ("pearls", "tickets"):
-                await send_telegram_message(chat_id, "❌ Use <b>p</b> (Pearls) or <b>t</b> (Tickets). Example: <code>/dice p 100 h</code> · <code>/7up p 500 up</code> · <code>/dart p 100</code>")
+                await send_telegram_message(chat_id, "❌ Use <b>p</b> (Chips) or <b>t</b> (Chips). Example: <code>/dice p 100 h</code> · <code>/7up p 500 up</code> · <code>/dart p 100</code>")
                 return
             try:
                 from app.betting_engine import parse_bet_amount, get_user_wallet_summary
@@ -2199,9 +2199,9 @@ async def handle_bot_message(message: Dict[str, Any]):
     elif text in ("/earn", "/ads", "/free"):
         webapp_url = settings.MINI_APP_URL.rstrip("/") + "/arena"
         e_btn = (
-            {"text": "🎬 Watch Ad & Earn Free Pearls", "web_app": {"url": webapp_url}}
+            {"text": "🎬 Watch Ad & Earn Free Chips", "web_app": {"url": webapp_url}}
             if is_private
-            else {"text": "🎬 Watch Ad & Earn Free Pearls", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
+            else {"text": "🎬 Watch Ad & Earn Free Chips", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}
         )
         ref_link = f"https://t.me/{settings.BOT_USERNAME}?start=ref_{user_id}"
         await send_telegram_message(
@@ -2361,7 +2361,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             amt_str = parts[2].strip()
             note_arg = parts[3].strip() if len(parts) > 3 else ""
             if res_arg not in ("pearls", "tickets"):
-                await send_telegram_message(chat_id, "❌ Invalid resource. Use `/dep p 500` (Pearls) or `/dep t 100` (Tickets).")
+                await send_telegram_message(chat_id, "❌ Invalid resource. Use `/dep p 500` (Chips) or `/dep t 100` (Chips).")
                 return
             try:
                 amt = float(amt_str)
@@ -2529,7 +2529,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             (user_id,),
         ).fetchone()["c"]
         conn.close()
-        badge = "✅ QUALIFIED (10 Enchants!)" if qual_refs >= 20 else f"{qual_refs} / 20 to qualify"
+        badge = "✅ QUALIFIED (10 Chips!)" if qual_refs >= 20 else f"{qual_refs} / 20 to qualify"
         await send_telegram_message(
             chat_id,
             f"🌟 <b>PROMOTER TRACKER</b>\n"
@@ -2778,9 +2778,9 @@ async def handle_bot_message(message: Dict[str, Any]):
         msg = (
             f"🏦 <b>HOUSE TREASURY & RISK REPORT</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"• 🪙 <b>Pearls Reserve</b>: <code>{s['pearls_reserve']}</code>\n"
+            f"• 🪙 <b>Chips Reserve</b>: <code>{s['pearls_reserve']}</code>\n"
             f"   └ PvP 10% Rake: +{s['pearls_rake_earned']} | Bot Net P/L: {s['pearls_bot_net']}\n"
-            f"• 🪙 <b>Tickets Reserve</b>: <code>{s['tickets_reserve']}</code>\n"
+            f"• 🪙 <b>Chips Reserve</b>: <code>{s['tickets_reserve']}</code>\n"
             f"   └ PvP 10% Rake: +{s['tickets_rake_earned']} | Bot Net P/L: {s['tickets_bot_net']}\n\n"
             f"• 📥 Pending Deposits: <b>{s['pending_deposits_count']}</b>\n"
             f"• ⚔️ Active Wagers: <b>{s['active_wagers_count']}</b> | Finished: <b>{s['finished_wagers_count']}</b>\n"
@@ -5579,7 +5579,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         rules_map = {
             "coinflip": (
                 "🪙 <b>CYBER COINFLIP — RULES &amp; PAYOUTS</b>\n"
-                "• Pick <b>HEADS</b> or <b>TAILS</b> and stake Pearls (min 100) or Tickets (min 50).\n"
+                "• Pick <b>HEADS</b> or <b>TAILS</b> and stake Chips (min 100) or Chips (min 50).\n"
                 "• Server CSPRNG flips the coin (47.5% vs House Bot).\n"
                 "• <b>Win Payout</b>: <b>1.90x</b> (+90% profit) vs Bot | <b>1.80x</b> in PvP."
             ),
@@ -5851,14 +5851,14 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             cb_prefix = "bet_mines_start" if g_id == "mines" else "bet_hilo_start"
             rows = [
                 [
-                    {"text": "🪙 100 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:100"},
-                    {"text": "🪙 250 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:250"},
-                    {"text": "🪙 500 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:500"}
+                    {"text": "🪙 100 Chips", "callback_data": f"{cb_prefix}:{user_id}:p:100"},
+                    {"text": "🪙 250 Chips", "callback_data": f"{cb_prefix}:{user_id}:p:250"},
+                    {"text": "🪙 500 Chips", "callback_data": f"{cb_prefix}:{user_id}:p:500"}
                 ],
                 [
-                    {"text": "🪙 50 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:50"},
-                    {"text": "🪙 100 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:100"},
-                    {"text": "🪙 250 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:250"}
+                    {"text": "🪙 50 Chips", "callback_data": f"{cb_prefix}:{user_id}:t:50"},
+                    {"text": "🪙 100 Chips", "callback_data": f"{cb_prefix}:{user_id}:t:100"},
+                    {"text": "🪙 250 Chips", "callback_data": f"{cb_prefix}:{user_id}:t:250"}
                 ],
                 [
                     {"text": "📜 Rules & Payouts", "callback_data": f"bet_rules:{g_id}"},
