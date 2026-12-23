@@ -520,9 +520,9 @@ def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, g
         limit = max(float(settings.SUPPORTED_RESOURCES[resource_type]["min_bet"]), limit * sf)
     if is_restricted(conn, player_id):
         limit = min(limit, float(settings.SUPPORTED_RESOURCES[resource_type]["min_bet"]))
-        if stake > limit:
+        if stake > limit and os.getenv("FREE_PLAY_MODE", "true").lower() != "true":
             raise HTTPException(status_code=403, detail=f"Your account is in a short fairness review: max bet is {_fmt_amt(limit)} {resource_type} until an admin clears it.")
-    if stake > limit:
+    if stake > limit and os.getenv("FREE_PLAY_MODE", "true").lower() != "true":
         note = " Table limits are lower for a little while after a big run." if st["level"] != "normal" else ""
         _rname = settings.SUPPORTED_RESOURCES.get(resource_type, {}).get("name", "Chips").lower()
         raise HTTPException(status_code=400, detail=f"Max bet on {game_type or 'this game'} right now is {_fmt_amt(limit)} {_rname}.{note} PvP duels have no house limit.")
