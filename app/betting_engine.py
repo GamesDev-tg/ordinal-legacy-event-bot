@@ -524,7 +524,8 @@ def _check_bot_bet_cap(conn, player_id: int, resource_type: str, stake: float, g
             raise HTTPException(status_code=403, detail=f"Your account is in a short fairness review: max bet is {_fmt_amt(limit)} {resource_type} until an admin clears it.")
     if stake > limit:
         note = " Table limits are lower for a little while after a big run." if st["level"] != "normal" else ""
-        raise HTTPException(status_code=400, detail=f"Max bet on {game_type or 'this game'} right now is {_fmt_amt(limit)} {resource_type}.{note} PvP duels have no house limit.")
+        _rname = settings.SUPPORTED_RESOURCES.get(resource_type, {}).get("name", "Chips").lower()
+        raise HTTPException(status_code=400, detail=f"Max bet on {game_type or 'this game'} right now is {_fmt_amt(limit)} {_rname}.{note} PvP duels have no house limit.")
 
 # ---------------------------------------------------------------------------
 # Deposit Management & Admin Verification
