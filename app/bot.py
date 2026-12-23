@@ -1359,17 +1359,14 @@ def render_admin_help_page(page: int = 1) -> tuple[str, dict]:
     if page == 1:
         txt = (
             f"👑 <b>ADMIN COMMAND CENTER — Page 1/4</b>\n"
-            f"🏦 <b>Betting Treasury, Deposits &amp; Analytics</b>\n"
+            f"🪙 <b>Free-Play Arena Analytics &amp; Chips</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"• <code>/betstats</code> (or <code>/botstats</code>) — Full Bet Arena analytics (Overview, By-Game, Top Bettors)\n"
-            f"• <code>/housestats</code> — House Treasury reserves, PvP 10% rake &amp; Bot net P/L\n"
-            f"• <code>/pendingdeposits</code> — List pending deposit claims with 1-tap Approve/Reject\n"
-            f"• <code>/credit &lt;id&gt; &lt;pearls|tickets&gt; &lt;amt&gt;</code> — Credit user's resource balance\n"
-            f"• <code>/approve &lt;DEP-XXXX&gt;</code> — Approve &amp; credit a deposit claim\n"
-            f"• <code>/reject &lt;DEP-XXXX&gt;</code> — Reject a deposit claim\n"
-            f"• <code>/setreserve &lt;p|t&gt; &lt;amt&gt;</code> — Set House Treasury reserve cap\n"
-            f"• <code>/setwithdraw &lt;pause|open&gt;</code> — Pause or open withdrawals\n\n"
-            f"🏦 <i>Deposit Account: {settings.DEPOSIT_ACCOUNT_USERNAME} ({settings.DEPOSIT_ACCOUNT_ID})</i>"
+            f"• <code>/housestats</code> — House stats, PvP 10% rake &amp; Bot net P/L\n"
+            f"• <code>/credit &lt;id&gt; p &lt;amt&gt;</code> — Credit user's 🪙 Chips balance\n"
+            f"• <code>/balances</code> — View all player Chips balances\n"
+            f"• <code>/watch</code> — Fairness &amp; anomaly watch\n\n"
+            f"🎮 <i>Free-Play Mode active (deposits &amp; withdrawals disabled)</i>"
         )
     elif page == 2:
         txt = (
