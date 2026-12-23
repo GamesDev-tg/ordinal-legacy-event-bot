@@ -2136,8 +2136,8 @@ async def handle_bot_message(message: Dict[str, Any]):
 
         games_kb = _build_bet_games_keyboard(user_id, is_private=is_private)
         hub_cap = (
-            "🎰 <b>ORDINAL LEGACY BET ARENA — LIVE CASINO</b>\n\n"
-            "Tap any game below for instant 1-tap play, or use quick commands (supports <code>1k</code>, <code>half</code>, <code>all</code>):\n"
+            "🎰 <b>ORDINAL LEGACY BET ARENA — FREE-PLAY CASINO</b>\n\n"
+            "Tap any game below for 1-tap play with 🪙 <b>Chips</b> (use <code>/earn</code> for free chips!), or quick commands:\n"
             "• <code>/flip p 100 h</code> · <code>/dice p 100 h</code> · <code>/7up p 100 up</code>\n"
             "• <code>/dart p 100</code> · <code>/slots p 100</code> · <code>/crash p 100 1.5</code>\n"
             "• <code>/tip @user 100 p</code> · <code>/betlb</code> · <code>/profile</code>"

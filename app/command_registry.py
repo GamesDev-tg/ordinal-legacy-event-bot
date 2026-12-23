@@ -144,16 +144,13 @@ def commands_pages(role: str, limit: int = 3500) -> List[str]:
 
 def arena_help_text(deposit_id, deposit_user) -> str:
     return (
-        "🎰 <b>ORDINAL LEGACY: BET ARENA COMMANDS & GUIDE</b>\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        "<b>1️⃣ Deposit</b> pearls or tickets to "
-        f"<code>{deposit_id}</code> ({deposit_user}), then <code>/dep p 500</code> or <code>/dep t 250</code>.\n"
-        "<b>2️⃣ Play</b> in the Arena app or with buttons: Blackjack, Roulette (pick colours), Mines, Towers, Hi-Lo, Dice, Coinflip, Crash, Wheel, Slots, RPS, 7 Up/Down, Dart.\n"
-        "<b>3️⃣ Convert</b> 80 pearls or 40 tickets into 1 🧪 enchant with <code>/convert</code> (one-way).\n\n"
-        "⚔️ <b>PvP duels</b> pay 1.80x · 🤖 <b>House games</b> show their exact odds in <code>/odds</code>.\n"
-        "🛡 House games have a daily winning limit that keeps the vault safe for everyone; PvP has none.\n\n"
+        "🎰 <b>ORDINAL LEGACY: BET ARENA (FREE-PLAY)</b>\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        "<b>1️⃣ Free 🪙 Chips</b>: Use <code>/earn</code> anytime to claim free play chips—no deposits needed!\n"
+        "<b>2️⃣ Play</b> in the Arena app or with buttons: Blackjack, Roulette (pick colours), Mines, Towers, Hi-Lo, Dice, Coinflip, Crash, Wheel, Slots, RPS, 7 Up/Down, Dart.\n\n"
+        "⚔️ <b>PvP duels</b> pay 1.80x · 🤖 <b>House games</b> show their exact odds in <code>/odds</code>.\n\n"
         "<b>Handy commands</b>\n"
         "• <code>/bet</code> games menu · <code>/blackjack</code> · <code>/roulette</code> · <code>/towers</code> · <code>/mines</code> · <code>/hilo</code>\n"
-        "• <code>/bal</code> balances · <code>/dep</code> deposit · <code>/withdraw</code> cash out · <code>/convert</code> enchants · <code>/odds</code> true odds\n"
+        "• <code>/bal</code> chips balance · <code>/earn</code> free chips · <code>/odds</code> true odds\n"
         "• <code>/b dice p 100 h</code> quick bet · <code>/tip</code> · <code>/betlb</code> leaderboard · <code>/profile</code>\n"
         "• <code>/commands</code> every command you can use"
     )
