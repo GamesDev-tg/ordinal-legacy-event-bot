@@ -1977,7 +1977,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 [{"text": "🎰 Play Live Games in Chat", "callback_data": "bet_menu:all"}],
                 [app_btn],
                 [
-                    {"text": "📥 Deposit", "callback_data": f"cmd_deposit_info:{user_id}"},
+                    {"text": "🪙 Free Chips", "callback_data": f"cmd_earn:{user_id}"},
                     {"text": "💰 Wallet", "callback_data": f"cmd_wallet:{user_id}"},
                     {"text": "👤 Profile", "callback_data": f"cmd_profile:{user_id}"}
                 ],
@@ -2903,7 +2903,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                 "inline_keyboard": [
                     [{"text": "🎰 Open Arena app (13 games)", "web_app": {"url": settings.MINI_APP_URL.rstrip("/") + "/arena"}} if is_private else {"text": "🎰 Open Arena app (13 games)", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=earn"}],
                     [
-                        {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
+                        {"text": "🪙 Get Free Chips (/earn)", "callback_data": f"cmd_earn:{user_id}"},
                         {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
                     ],
                     [
@@ -3405,7 +3405,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             "inline_keyboard": [
                 [{"text": "🎰 Open Arena app (13 games)", "web_app": {"url": settings.MINI_APP_URL.rstrip("/") + "/arena"}}],
                 [
-                    {"text": "📥 Deposit Pearls/Tickets", "callback_data": f"cmd_deposit_info:{user_id}"},
+                    {"text": "🪙 Get Free Chips (/earn)", "callback_data": f"cmd_earn:{user_id}"},
                     {"text": "💰 Check Wallet", "callback_data": f"cmd_wallet:{user_id}"}
                 ]
             ]
