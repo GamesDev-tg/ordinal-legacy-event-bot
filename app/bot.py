@@ -2158,15 +2158,11 @@ async def handle_bot_message(message: Dict[str, Any]):
         w["first_name"] = first_name
         webapp_url = settings.MINI_APP_URL.rstrip("/") + "/arena"
         w_text = (
-            f"💰 <b>YOUR RESOURCE VAULT</b>\n"
+            f"🪙 <b>YOUR CHIPS WALLET</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (In Bets: {w['pearls_locked']})\n"
-            f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (In Bets: {w['tickets_locked']})\n"
-            f"• 🧪 <b>Enchants</b>: <code>{w.get('enchants_balance', 0)}</code> (one-way, /convert)\n"
-            f"• 📥 <b>Total Deposited</b>: {w['total_pearls_deposited']} 🔮 | {w['total_tickets_deposited']} 🎟\n"
-            f"• 🏆 <b>Total Won</b>: {w['total_pearls_won']} 🔮 | {w['total_tickets_won']} 🎟\n\n"
-            f"🏦 <b>Deposit To</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
-            f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Active'}"
+            f"• 🪙 <b>Chips</b>: <code>{w['pearls_balance']}</code> (In Bets: {w['pearls_locked']})\n"
+            f"• 🏆 <b>Total Won</b>: {w['total_pearls_won']} 🪙\n\n"
+            f"🎮 <b>Free-Play Mode</b>: Use /earn anytime for free chips!"
         )
         v_btn = {"text": "🎰 Open Arena app", "web_app": {"url": webapp_url}} if is_private else {"text": "🎰 Open Arena app", "url": f"https://t.me/{settings.BOT_USERNAME}?startapp=vault"}
         kb = {"inline_keyboard": [[v_btn]]}
@@ -5416,13 +5412,11 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             w = get_user_wallet_summary(user_id)
             w["first_name"] = callback_query.get("from", {}).get("first_name", "Player")
             w_text = (
-                f"💰 <b>YOUR RESOURCE VAULT</b>\n"
+                f"🪙 <b>YOUR CHIPS WALLET</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']:g}</code> (In Bets: {w['pearls_locked']:g})\n"
-                f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']:g}</code> (In Bets: {w['tickets_locked']:g})\n"
-                f"• 📥 <b>Deposited</b>: {w['total_pearls_deposited']:g} 🔮 | {w['total_tickets_deposited']:g} 🎟\n"
-                f"• 🏆 <b>Total Won</b>: +{w['total_pearls_won']:g} 🔮 | +{w['total_tickets_won']:g} 🎟\n\n"
-                f"🏦 <b>Deposit To</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})"
+                f"• 🪙 <b>Chips</b>: <code>{w['pearls_balance']:g}</code> (In Bets: {w['pearls_locked']:g})\n"
+                f"• 🏆 <b>Total Won</b>: +{w['total_pearls_won']:g} 🪙\n\n"
+                f"🎮 <b>Free-Play Mode</b>: Use /earn anytime for free chips!"
             )
             await send_telegram_message(chat_id, w_text, {"inline_keyboard": [[{"text": "🎮 Games", "callback_data": "hub:games"}, {"text": "👤 Profile", "callback_data": "hub:profile"}, {"text": "🏆 Top", "callback_data": "hub:leaderboard"}]]})
         elif sub == "profile":
