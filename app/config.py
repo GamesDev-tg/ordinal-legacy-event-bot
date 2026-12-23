@@ -60,8 +60,8 @@ class Settings:
     SUPPORTED_RESOURCES = {
         "pearls": {
             "id": "pearls",
-            "name": "Pearls",
-            "icon": "🔮",
+            "name": "Chips",
+            "icon": "🪙",
             "min_deposit": 500.0,
             "min_bet": 20.0,
             "max_bot_bet": 500.0,
@@ -69,8 +69,8 @@ class Settings:
         },
         "tickets": {
             "id": "tickets",
-            "name": "Tickets",
-            "icon": "🎟",
+            "name": "Coins",
+            "icon": "🟡",
             "min_deposit": 250.0,
             "min_bet": 10.0,
             "max_bot_bet": 250.0,
