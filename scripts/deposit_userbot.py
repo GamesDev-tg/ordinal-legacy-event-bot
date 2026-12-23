@@ -7,9 +7,13 @@ and credits the matching user's Vault in ordinal_event.db without sending any Te
 """
 import os
 import re
-import sqlite3
+import sys
 import logging
+from pathlib import Path
 from telethon import TelegramClient, events
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from app.database import get_db_connection, is_postgres
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("deposit_userbot")
@@ -27,8 +31,7 @@ TRANSFER_RE = re.compile(
 
 def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str, chat_id: int = 0) -> bool:
     res_type = "pearls" if resource.lower().startswith("pearl") else "tickets"
-    conn = sqlite3.connect(DB_PATH, timeout=15.0)
-    conn.row_factory = sqlite3.Row
+    conn = get_db_connection()
     try:
         # Deduplicate by tx_id in wallet_ledger
         dup = conn.execute("SELECT 1 FROM wallet_ledger WHERE ref_id = ?", (tx_id,)).fetchone()
@@ -53,10 +56,16 @@ def _credit_user(sender_name: str, amount: float, resource: str, tx_id: str, cha
         col = "pearls_balance" if res_type == "pearls" else "tickets_balance"
         tot_col = "total_pearls_deposited" if res_type == "pearls" else "total_tickets_deposited"
 
-        conn.execute(
-            "INSERT OR IGNORE INTO resource_wallets (telegram_id, pearls_balance, tickets_balance) VALUES (?, 0, 0)",
-            (uid,),
-        )
+        if is_postgres():
+            conn.execute(
+                "INSERT INTO resource_wallets (telegram_id, pearls_balance, tickets_balance) VALUES (?, 0, 0) ON CONFLICT (telegram_id) DO NOTHING",
+                (uid,),
+            )
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO resource_wallets (telegram_id, pearls_balance, tickets_balance) VALUES (?, 0, 0)",
+                (uid,),
+            )
         conn.execute(
             f"UPDATE resource_wallets SET {col} = {col} + ?, {tot_col} = {tot_col} + ? WHERE telegram_id = ?",
             (amount, amount, uid),
