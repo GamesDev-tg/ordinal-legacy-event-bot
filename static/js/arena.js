@@ -7,7 +7,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => { n = Number(n) || 0; return Math.abs(n - Math.round(n)) < 0.005 ? Math.round(n).toLocaleString("en-US") : n.toLocaleString("en-US", { maximumFractionDigits: 2 }); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ICON = { pearls: "🔮", tickets: "🎟", enchants: "🧪" };
+const ICON = { pearls: "🪙", tickets: "🪙", enchants: "🧪" };
 let store = {}; try { store = localStorage; } catch (e) {}
 const S = { res: store.ol_res || "pearls", wallet: null, table: null, stake: Number(store.ol_stake) || 0, busy: false };
 
@@ -96,8 +96,8 @@ function openGame(id) {
 }
 VIEWS.convert = async () => {
   const rates = { pearls: 80, tickets: 40 }; const w = S.wallet || {};
-  view().innerHTML = `<h2>Enchant converter</h2><div class="panel"><b>🧪 Turn resources into enchants</b><p class="hint" style="margin:6px 0 0">🔮 80 pearls = 1 🧪 · 🎟 40 tickets = 1 🧪<br><b>One way only.</b> Enchants cannot be turned back.</p></div>
-  <div class="panel"><div class="seg" id="cres"><button data-r="pearls" class="${S.res === "pearls" ? "on" : ""}">🔮 Pearls<small>${fmt(w.pearls_balance)}</small></button><button data-r="tickets" class="${S.res === "tickets" ? "on" : ""}">🎟 Tickets<small>${fmt(w.tickets_balance)}</small></button></div>
+  view().innerHTML = `<h2>Enchant converter</h2><div class="panel"><b>🧪 Turn resources into enchants</b><p class="hint" style="margin:6px 0 0">🪙 80 pearls = 1 🧪 · 🪙 40 tickets = 1 🧪<br><b>One way only.</b> Enchants cannot be turned back.</p></div>
+  <div class="panel"><div class="seg" id="cres"><button data-r="pearls" class="${S.res === "pearls" ? "on" : ""}">🪙 Chips<small>${fmt(w.pearls_balance)}</small></button><button data-r="tickets" class="${S.res === "tickets" ? "on" : ""}">🪙 Chips<small>${fmt(w.tickets_balance)}</small></button></div>
   <div style="margin-top:12px"><input class="input" id="camt" type="number" inputmode="numeric" placeholder="Amount to convert"></div>
   <div class="row" style="margin-top:8px"><button class="chip" data-p="25">25%</button><button class="chip" data-p="50">50%</button><button class="chip" data-p="100">All</button></div>
   <div class="panel" style="background:var(--bg)" id="cprev"><span class="hint">Enter an amount to preview</span></div><button class="cta" id="cgo" disabled>Convert</button></div>
@@ -127,11 +127,11 @@ VIEWS.odds = async () => {
 VIEWS.me = async () => {
   const w = S.wallet || {}; const cfg = await api("/config").catch(() => ({}));
   view().innerHTML = `<h2>My wallet</h2><div class="panel">
-   <div class="kv"><span>🔮 Pearls</span><b>${fmt(w.pearls_balance)}${w.pearls_locked ? ` <span class="hint">(+${fmt(w.pearls_locked)} in play)</span>` : ""}</b></div>
-   <div class="kv"><span>🎟 Tickets</span><b>${fmt(w.tickets_balance)}${w.tickets_locked ? ` <span class="hint">(+${fmt(w.tickets_locked)} in play)</span>` : ""}</b></div>
+   <div class="kv"><span>🪙 Chips</span><b>${fmt(w.pearls_balance)}${w.pearls_locked ? ` <span class="hint">(+${fmt(w.pearls_locked)} in play)</span>` : ""}</b></div>
+   <div class="kv"><span>🪙 Chips</span><b>${fmt(w.tickets_balance)}${w.tickets_locked ? ` <span class="hint">(+${fmt(w.tickets_locked)} in play)</span>` : ""}</b></div>
    <div class="kv"><span>🧪 Enchants</span><b>${fmt(w.enchants_balance || 0)}</b></div></div>
   <h2>Deposit</h2><div class="panel"><p style="margin:0 0 8px">Send pearls or tickets to <b>${esc(w.deposit_account_username || cfg.deposit_account_username || "")}</b> (ID <code>${esc(w.deposit_account_id || cfg.deposit_account_id || "")}</code>), then tell us how much:</p>
-   <div class="seg" id="dres"><button data-r="pearls" class="on">🔮 Pearls</button><button data-r="tickets">🎟 Tickets</button></div>
+   <div class="seg" id="dres"><button data-r="pearls" class="on">🪙 Chips</button><button data-r="tickets">🪙 Chips</button></div>
    <input class="input" id="damt" type="number" inputmode="numeric" placeholder="Amount you sent" style="margin-top:8px"><input class="input" id="dnote" placeholder="Note or transaction proof (optional)" style="margin-top:8px">
    <button class="cta" id="dgo">I sent it</button><p class="hint" style="margin:8px 0 0">Deposits are credited after an admin checks the receipt.</p></div>
   <h2>Play responsibly</h2><div class="panel"><div class="kv"><span>Daily winning limit (house games)</span><b>${fmt((S.table || {}).win_cap || 0)} ${ICON[S.res]}</b></div><p class="hint" style="margin:2px 0 8px">This keeps the vault safe for everyone. It resets within 24h and does not apply to PvP duels.</p><div class="kv"><span>Daily loss limit</span><span class="hint" id="lim">…</span></div>
@@ -140,7 +140,7 @@ VIEWS.me = async () => {
   <h2>Recent activity</h2><div class="panel"><div class="hist" id="hist"><div class="skel" style="height:50px"></div></div></div>`;
   let dres = "pearls"; $("#dres").querySelectorAll("button").forEach(b => b.onclick = () => { dres = b.dataset.r; $("#dres").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); });
   $("#dgo").onclick = async () => { try { const r = await post("/deposit", { resource_type: dres, amount: Number($("#damt").value), tx_note: $("#dnote").value }); toast(r.message ? "Claim sent. An admin will verify it." : "Claim sent"); haptic("win"); } catch (e) { toast(e.message, true); } };
-  api("/limits").then(l => { $("#lim").textContent = l.daily_loss_pearls ? fmt(l.daily_loss_pearls) + " 🔮" : "none"; }).catch(() => {});
+  api("/limits").then(l => { $("#lim").textContent = l.daily_loss_pearls ? fmt(l.daily_loss_pearls) + " 🪙" : "none"; }).catch(() => {});
   $("#lims").onclick = async () => { try { const r = await post("/limits", { resource_type: S.res, daily_loss: Number($("#limv").value || 0) }); toast(r.message); } catch (e) { toast(e.message, true); } };
   $("#brk").onclick = () => { modal(`<h3>Take a break?</h3><p class="hint">You will not be able to bet for 24 hours. This cannot be undone early.</p><button class="cta" id="bok">Pause my betting</button><button class="cta alt" id="bno">Cancel</button>`); $("#bno").onclick = closeModal; $("#bok").onclick = async () => { try { const r = await post("/limits", { resource_type: S.res, exclude_days: 1 }); closeModal(); toast(r.message); } catch (e) { closeModal(); toast(e.message, true); } }; };
   api("/history?limit=15").then(h => { $("#hist").innerHTML = (h.history || []).length ? h.history.map(r => `<div class="hrow"><span>${esc(String(r.type).replace(/_/g, " "))}<br><span class="hint">${esc(String(r.match_id || ""))}</span></span><b class="${r.amount > 0 ? "pos" : "neg"}">${r.amount > 0 ? "+" : ""}${fmt(r.amount)} ${ICON[r.resource] || ""}</b></div>`).join("") : `<span class="hint">No bets yet. Pick a game!</span>`; }).catch(() => { $("#hist").innerHTML = ""; });

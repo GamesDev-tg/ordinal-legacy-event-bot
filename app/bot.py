@@ -524,7 +524,7 @@ def _format_profile_caption(first_name: str, user_id: int, w: Dict[str, Any], st
     net_s = f"+{net_v:,.0f}" if net_v >= 0 else f"{net_v:,.0f}"
     return (
         f"👤 <b>{html.escape(first_name)}</b> · <code>{user_id}</code>\n\n"
-        f"🔮 Pearls: <b>{w['pearls_balance']:g}</b>  ·  🎟 Tickets: <b>{w['tickets_balance']:g}</b>\n"
+        f"🪙 Chips: <b>{w['pearls_balance']:g}</b>  ·  🪙 Chips: <b>{w['tickets_balance']:g}</b>\n"
         f"✅ Wins: <b>{st['won']}</b>  ·  ❌ Losses: <b>{st['lost']}</b>\n"
         f"📈 Profit: <b>+{st['total_profit']:g}</b>  ·  📉 Loss: <b>-{st['total_loss']:g}</b>\n"
         f"⚖️ Net: <b>{net_s}</b>  ·  💎 Biggest Win: <b>+{st['biggest_win']:g}</b>\n"
@@ -1482,16 +1482,16 @@ def render_betstats_page(tab: str = "overview") -> tuple[str, dict]:
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"🎲 <b>Matches</b>: <b>{tot['total_finished'] or 0:,}</b> finished (🤖 {tot['bot_cnt'] or 0:,} Bot · ⚔️ {tot['pvp_cnt'] or 0:,} PvP) | ⏳ Active: <b>{act_cnt}</b>\n"
                 f"👥 <b>Active Wallets</b>: <b>{w_row['wallets'] or 0:,}</b> | 📥 Pending Deposits: <b>{pend_deps}</b>\n\n"
-                f"🔮 <b>PEARLS ECONOMY</b>:\n"
+                f"🪙 <b>PEARLS ECONOMY</b>:\n"
                 f"• Wagered: <code>{float(tot['p_vol'] or 0):,.1f}</code> | Paid Out: <code>{float(tot['p_pay'] or 0):,.1f}</code>\n"
                 f"• Deposited: <code>{float(w_row['p_dep'] or 0):,.1f}</code> | User Balances: <code>{float(w_row['p_bal'] or 0):,.1f}</code> (Locked: {float(w_row['p_lock'] or 0):,.1f})\n"
                 f"• House Net: <b>{p_total_house:+,.1f}</b> (Bot: {float(tot['p_bot_net'] or 0):+,.1f} | PvP Rake: +{float(tot['p_pvp_rake'] or 0):,.1f})\n"
-                f"• Treasury Reserve: <code>{p_res:,.1f} 🔮</code>\n\n"
-                f"🎟 <b>TICKETS ECONOMY</b>:\n"
+                f"• Treasury Reserve: <code>{p_res:,.1f} 🪙</code>\n\n"
+                f"🪙 <b>TICKETS ECONOMY</b>:\n"
                 f"• Wagered: <code>{float(tot['t_vol'] or 0):,.1f}</code> | Paid Out: <code>{float(tot['t_pay'] or 0):,.1f}</code>\n"
                 f"• Deposited: <code>{float(w_row['t_dep'] or 0):,.1f}</code> | User Balances: <code>{float(w_row['t_bal'] or 0):,.1f}</code> (Locked: {float(w_row['t_lock'] or 0):,.1f})\n"
                 f"• House Net: <b>{t_total_house:+,.1f}</b> (Bot: {float(tot['t_bot_net'] or 0):+,.1f} | PvP Rake: +{float(tot['t_pvp_rake'] or 0):,.1f})\n"
-                f"• Treasury Reserve: <code>{t_res:,.1f} 🎟</code>"
+                f"• Treasury Reserve: <code>{t_res:,.1f} 🪙</code>"
             )
         elif tab == "games":
             rows = conn.execute(
@@ -1961,12 +1961,12 @@ async def handle_bot_message(message: Dict[str, Any]):
         welcome_text = (
             f"🎰 <b>Welcome to Ordinal Legacy — Bet Arena, {safe_fname}!</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            f"Stake your <b>🔮 Pearls</b> or <b>🎟 Tickets</b> across <b>13 live games</b> (new: Blackjack, Roulette with colour bets, Towers):\n"
+            f"Stake your <b>🪙 Chips</b> or <b>🪙 Chips</b> across <b>13 live games</b> (new: Blackjack, Roulette with colour bets, Towers):\n"
             f"• ⚔️ <b>Player vs Player (PvP)</b>: Win <b>1.80x</b> of your wager\n"
             f"• 🤖 <b>Player vs House Bot</b>: pays up to <b>1.85x–1.9x</b> on most games, exact odds in /odds\n\n"
             f"💰 <b>Your Resource Vault</b>:\n"
-            f"• 🔮 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (Locked: {w['pearls_locked']})\n"
-            f"• 🎟 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (Locked: {w['tickets_locked']})\n\n"
+            f"• 🪙 <b>Pearls</b>: <code>{w['pearls_balance']}</code> (Locked: {w['pearls_locked']})\n"
+            f"• 🪙 <b>Tickets</b>: <code>{w['tickets_balance']}</code> (Locked: {w['tickets_locked']})\n\n"
             f"📥 <b>Deposit Account</b>: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})\n"
             f"⏸️ <b>Withdrawals</b>: {'Temporarily Paused' if w['withdrawals_paused'] else 'Open'}\n\n"
             f"🎮 <i>Tap below to open the Arena app or play right here in chat!</i>"
@@ -2207,10 +2207,10 @@ async def handle_bot_message(message: Dict[str, Any]):
         await send_telegram_message(
             chat_id,
             f"🎁 <b>EARN FREE BET PACKS (WATCH ADS)</b>\n\n"
-            f"• Watch <b>{settings.ADS_REQUIRED_PER_CLAIM} short ads (~30s each)</b> ➔ Unlock <b>+{settings.AD_REWARD_PEARLS:g} 🔮 Pearls</b> or <b>+{settings.AD_REWARD_TICKETS:g} 🎟 Tickets</b> (ready to bet!)\n"
+            f"• Watch <b>{settings.ADS_REQUIRED_PER_CLAIM} short ads (~30s each)</b> ➔ Unlock <b>+{settings.AD_REWARD_PEARLS:g} 🪙 Chips</b> or <b>+{settings.AD_REWARD_TICKETS:g} 🪙 Chips</b> (ready to bet!)\n"
             f"• Cooldown: <b>1 hour</b> between packs | Daily Cap: <b>{settings.AD_DAILY_LIMIT} packs/day</b>\n\n"
             f"🗳️ <b>VOTE EVENT LIVE (Only Top 3 Win Rewards!):</b>\n"
-            f"• Run <code>/vote</code> for your personal vote link &amp; compete for <b>15,000 🔮 / 10,000 🔮 / 5,000 🔮</b>!\n"
+            f"• Run <code>/vote</code> for your personal vote link &amp; compete for <b>15,000 🪙 / 10,000 🪙 / 5,000 🪙</b>!\n"
             f"🔗 <code>{ref_link}</code>",
             {"inline_keyboard": [[e_btn], [{"text": "🎮 Back to Games", "callback_data": "bet_menu:all"}]]},
         )
@@ -2229,9 +2229,9 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"━━━━━━━━━━━━━━━━━━━━━━\n"
             f"🗳️ <b>Your Valid Votes:</b> <b>{sd['votes']}</b> ({q_badge})\n"
             f"🏅 <b>Only Top 3 Voted Win Rewards!</b>\n"
-            f"• 🥇 Rank 1: <b>15,000 🔮 + 1,500 🎟</b>\n"
-            f"• 🥈 Rank 2: <b>10,000 🔮 + 1,000 🎟</b>\n"
-            f"• 🥉 Rank 3: <b>5,000 🔮 + 500 🎟</b>\n\n"
+            f"• 🥇 Rank 1: <b>15,000 🪙 + 1,500 🪙</b>\n"
+            f"• 🥈 Rank 2: <b>10,000 🪙 + 1,000 🪙</b>\n"
+            f"• 🥉 Rank 3: <b>5,000 🪙 + 500 🪙</b>\n\n"
             f"🔗 <b>Your Personal Vote Link:</b>\n<code>{vote_link}</code>\n\n"
             f"<i>⚠️ Voters must start @{settings.BOT_USERNAME} and stay in {VOTE_GROUP_HANDLE}. Leaving the group or blocking the bot removes the vote automatically.</i>",
             {
@@ -2387,7 +2387,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         dep_msg = (
             f"📥 <b>DEPOSIT RESOURCES TO PLAY</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            f"1️⃣ Send <b>🔮 Pearls</b> or <b>🎟 Tickets</b> to our official Deposit Account:\n"
+            f"1️⃣ Send <b>🪙 Chips</b> or <b>🪙 Chips</b> to our official Deposit Account:\n"
             f"• 🆔 Account ID: <code>{settings.DEPOSIT_ACCOUNT_ID}</code>\n"
             f"• 👤 Username: {settings.DEPOSIT_ACCOUNT_USERNAME}\n\n"
             f"2️⃣ Submit your deposit claim either in the Mini-App Vault or by typing:\n"
@@ -2417,7 +2417,7 @@ async def handle_bot_message(message: Dict[str, Any]):
                     chat_id,
                     f"💸 <b>Withdraw Resources ({settings.WITHDRAW_TAX_PERCENT:g}% Tax)</b>\n"
                     f"Usage: <code>/withdraw p 1000</code> or <code>/withdraw t 500</code>\n"
-                    f"Min: <code>500 🔮</code> | <code>250 🎟</code>"
+                    f"Min: <code>500 🪙</code> | <code>250 🪙</code>"
                 )
                 return
             r_arg = "pearls" if parts[1].lower().startswith("p") else ("tickets" if parts[1].lower().startswith("t") else "")
@@ -2507,11 +2507,11 @@ async def handle_bot_message(message: Dict[str, Any]):
             p, t, e = float(r["pearls_balance"] or 0), float(r["tickets_balance"] or 0), float(r["enchants"] or 0)
             tot_p += p; tot_t += t; tot_e += e
             uname = f"@{r['username']}" if r["username"] else html.escape(str(r["first_name"] or r["telegram_id"]))
-            line = f"• <code>{r['telegram_id']}</code> ({uname}): <b>{p:g} 🔮</b> | <b>{t:g} 🎟</b>" + (f" | <b>{e:g} 🧪</b>" if e else "")
+            line = f"• <code>{r['telegram_id']}</code> ({uname}): <b>{p:g} 🪙</b> | <b>{t:g} 🪙</b>" + (f" | <b>{e:g} 🧪</b>" if e else "")
             if size + len(line) > 3500:
                 await send_telegram_message(chat_id, "\n".join(chunk)); chunk, size = [], 0
             chunk.append(line); size += len(line) + 1
-        chunk.append(f"\n<b>Total:</b> {tot_p:g} 🔮 | {tot_t:g} 🎟 | {tot_e:g} 🧪  ({len(rows)} players)")
+        chunk.append(f"\n<b>Total:</b> {tot_p:g} 🪙 | {tot_t:g} 🪙 | {tot_e:g} 🧪  ({len(rows)} players)")
         await send_telegram_message(chat_id, "\n".join(chunk))
         return
 
@@ -2659,8 +2659,8 @@ async def handle_bot_message(message: Dict[str, Any]):
                 _w.close()
             await send_telegram_message(chat_id,
                 "🧪 <b>ENCHANT CONVERTER</b> (one way, cannot be reversed)\n"
-                f"• 🔮 <b>{_enc.RATES['pearls']}</b> pearls = 1 🧪 enchant\n• 🎟 <b>{_enc.RATES['tickets']}</b> tickets = 1 🧪 enchant\n\n"
-                f"Your wallet: 🔮 {(_row['pearls_balance'] if _row else 0):g} · 🎟 {(_row['tickets_balance'] if _row else 0):g} · 🧪 {_eb:g}\n\n"
+                f"• 🪙 <b>{_enc.RATES['pearls']}</b> pearls = 1 🧪 enchant\n• 🪙 <b>{_enc.RATES['tickets']}</b> tickets = 1 🧪 enchant\n\n"
+                f"Your wallet: 🪙 {(_row['pearls_balance'] if _row else 0):g} · 🪙 {(_row['tickets_balance'] if _row else 0):g} · 🧪 {_eb:g}\n\n"
                 "Example: <code>/convert p 800</code> → 10 🧪   |   <code>/convert t 400</code> → 10 🧪")
             return
         _r = "pearls" if _p[1].lower().startswith("p") else "tickets"
@@ -2778,9 +2778,9 @@ async def handle_bot_message(message: Dict[str, Any]):
         msg = (
             f"🏦 <b>HOUSE TREASURY & RISK REPORT</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"• 🔮 <b>Pearls Reserve</b>: <code>{s['pearls_reserve']}</code>\n"
+            f"• 🪙 <b>Pearls Reserve</b>: <code>{s['pearls_reserve']}</code>\n"
             f"   └ PvP 10% Rake: +{s['pearls_rake_earned']} | Bot Net P/L: {s['pearls_bot_net']}\n"
-            f"• 🎟 <b>Tickets Reserve</b>: <code>{s['tickets_reserve']}</code>\n"
+            f"• 🪙 <b>Tickets Reserve</b>: <code>{s['tickets_reserve']}</code>\n"
             f"   └ PvP 10% Rake: +{s['tickets_rake_earned']} | Bot Net P/L: {s['tickets_bot_net']}\n\n"
             f"• 📥 Pending Deposits: <b>{s['pending_deposits_count']}</b>\n"
             f"• ⚔️ Active Wagers: <b>{s['active_wagers_count']}</b> | Finished: <b>{s['finished_wagers_count']}</b>\n"
@@ -2888,7 +2888,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             bet_hub_text = (
                 f"🎰 <b>ORDINAL LEGACY: BET ARENA</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"Stake <b>🔮 Pearls</b> or <b>🎟 Tickets</b> across 10 server-verified games:\n"
+                f"Stake <b>🪙 Chips</b> or <b>🪙 Chips</b> across 10 server-verified games:\n"
                 f"• ⚔️ <b>PvP Duels</b>: Both bet X ➔ Winner takes <b>1.80x</b>!\n"
                 f"• 🤖 <b>vs House Bot</b>: up to <b>1.85x–1.9x</b> (see /odds)\n\n"
                 f"🎮 <b>13 Betting Games</b>:\n"
@@ -3392,7 +3392,7 @@ async def handle_bot_message(message: Dict[str, Any]):
             f"🎰 <b>ORDINAL LEGACY: BET ARENA (10 GAMES)</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Arcade mode has been upgraded into the <b>Resource Bet Arena</b>!\n"
-            f"• Stake <b>🔮 Pearls</b> or <b>🎟 Tickets</b>\n"
+            f"• Stake <b>🪙 Chips</b> or <b>🪙 Chips</b>\n"
             f"• ⚔️ <b>vs Player (PvP)</b>: Win <b>1.80x</b>!\n"
             f"• 🤖 <b>vs House Bot</b>: up to <b>1.85x–1.9x</b> (see /odds)\n\n"
             f"📥 Deposit Target: <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME})"
@@ -4564,14 +4564,14 @@ async def handle_bot_message(message: Dict[str, Any]):
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"🌟 *Tier 0: Arcade Rookie (0–499 Pts)* — Welcome Badge\n"
                 f"🕹️ *Tier 1: Pixel Warrior (500 Pts)* — 🪙 Coins\n"
-                f"🎯 *Tier 2: Combo Striker (1,500 Pts)* — 🔮 Pearl\n"
-                f"⚡ *Tier 3: High Score Master (2,750 Pts)* — 🎟 Ticket\n"
+                f"🎯 *Tier 2: Combo Striker (1,500 Pts)* — 🪙 Pearl\n"
+                f"⚡ *Tier 3: High Score Master (2,750 Pts)* — 🪙 Ticket\n"
                 f"💎 *Tier 4: Cyber Grandmaster (4,000 Pts)* — 🐾 Pet\n"
-                f"👑 *Tier 5: Arcade Sovereign (5,000+ Pts)* — 🏆 ALL REWARDS: 🪙 Coins + 🔮 Pearl + 🎟 Ticket + 🐾 Pet!\n\n"
+                f"👑 *Tier 5: Arcade Sovereign (5,000+ Pts)* — 🏆 ALL REWARDS: 🪙 Coins + 🪙 Pearl + 🪙 Ticket + 🐾 Pet!\n\n"
                 f"⚡ *Global Power Core 200,000 Energy (5 Stages):*\n"
                 f"• 40,000 Energy — Stage 1 Clears 🪙 Coins\n"
-                f"• 80,000 Energy — Stage 2 Clears 🔮 Pearls\n"
-                f"• 120,000 Energy — Stage 3 Clears 🎟 Tickets\n"
+                f"• 80,000 Energy — Stage 2 Clears 🪙 Chips\n"
+                f"• 120,000 Energy — Stage 3 Clears 🪙 Chips\n"
                 f"• 160,000 Energy — Stage 4 Clears 🐾 Pets\n"
                 f"• 200,000 Energy — Stage 5 Clears All Combined Rewards!\n\n"
                 f"_Earn 1 to 3 hard sparks per mini-game run to ascend the ladder!_"
@@ -4582,14 +4582,14 @@ async def handle_bot_message(message: Dict[str, Any]):
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"🌟 *Tier 0: Snow Cadet (0–499 Pts)* — Welcome Badge\n"
                 f"⛄ *Tier 1: Frost Guardian (500 Pts)* — 🪙 Coins\n"
-                f"🌨️ *Tier 2: Blizzard Ranger (1,500 Pts)* — 🔮 Pearl\n"
-                f"❄️ *Tier 3: Ice Champion (2,750 Pts)* — 🎟 Ticket\n"
+                f"🌨️ *Tier 2: Blizzard Ranger (1,500 Pts)* — 🪙 Pearl\n"
+                f"❄️ *Tier 3: Ice Champion (2,750 Pts)* — 🪙 Ticket\n"
                 f"💎 *Tier 4: Polar Grandmaster (4,000 Pts)* — 🐾 Pet\n"
-                f"👑 *Tier 5: Winter Sovereign (5,000+ Pts)* — 🏆 ALL REWARDS: 🪙 Coins + 🔮 Pearl + 🎟 Ticket + 🐾 Pet!\n\n"
+                f"👑 *Tier 5: Winter Sovereign (5,000+ Pts)* — 🏆 ALL REWARDS: 🪙 Coins + 🪙 Pearl + 🪙 Ticket + 🐾 Pet!\n\n"
                 f"❄️ *Community 200,000 Snowflakes (5 Stages):*\n"
                 f"• 40,000 Snowflakes — Stage 1 Clears 🪙 Coins\n"
-                f"• 80,000 Snowflakes — Stage 2 Clears 🔮 Pearls\n"
-                f"• 120,000 Snowflakes — Stage 3 Clears 🎟 Tickets\n"
+                f"• 80,000 Snowflakes — Stage 2 Clears 🪙 Chips\n"
+                f"• 120,000 Snowflakes — Stage 3 Clears 🪙 Chips\n"
                 f"• 160,000 Snowflakes — Stage 4 Clears 🐾 Pets\n"
                 f"• 200,000 Snowflakes — Stage 5 Clears All Combined Rewards!\n\n"
                 f"_Earn 1 to 3 snowflakes per mini-game run to ascend the ladder!_"
@@ -4600,14 +4600,14 @@ async def handle_bot_message(message: Dict[str, Any]):
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"🌟 *Tier 0: Diya Spark (0–499 Pts)* — Welcome Badge\n"
                 f"🪙 *Tier 1: Diya Sevak (500 Pts)* — 🪙 Coins\n"
-                f"🔮 *Tier 2: Rangoli Artisan (1,500 Pts)* — 🔮 Pearl\n"
-                f"🎟 *Tier 3: Spark Master (2,750 Pts)* — 🎟 Ticket\n"
+                f"🪙 *Tier 2: Rangoli Artisan (1,500 Pts)* — 🪙 Pearl\n"
+                f"🪙 *Tier 3: Spark Master (2,750 Pts)* — 🪙 Ticket\n"
                 f"🐾 *Tier 4: Deep Mahant (4,000 Pts)* — 🐾 Pet\n"
-                f"👑 *Tier 5: Akhand Sovereign (5,000+ Pts)* — 🏆 ALL REWARDS: 🪙 Coins + 🔮 Pearl + 🎟 Ticket + 🐾 Pet!\n\n"
+                f"👑 *Tier 5: Akhand Sovereign (5,000+ Pts)* — 🏆 ALL REWARDS: 🪙 Coins + 🪙 Pearl + 🪙 Ticket + 🐾 Pet!\n\n"
                 f"🔥 *Community 200,000 Sparks (5 Segments):*\n"
                 f"• 40,000 Sparks — Segment 1 Clears 🪙 Coins\n"
-                f"• 80,000 Sparks — Segment 2 Clears 🔮 Pearls\n"
-                f"• 120,000 Sparks — Segment 3 Clears 🎟 Tickets\n"
+                f"• 80,000 Sparks — Segment 2 Clears 🪙 Chips\n"
+                f"• 120,000 Sparks — Segment 3 Clears 🪙 Chips\n"
                 f"• 160,000 Sparks — Segment 4 Clears 🐾 Pets\n"
                 f"• 200,000 Sparks — Segment 5 Clears All Combined Rewards!\n\n"
                 f"_Earn 1 to 3 hard sparks per mini-game run to ascend the ladder!_"
@@ -5197,7 +5197,7 @@ async def handle_bot_message(message: Dict[str, Any]):
         # 1) Verified Forward Auto-Credit:
         # Telegram blocks bots from seeing other bots' group messages directly,
         # so when a player FORWARDS @OrdinalLegacybot's confirmation message to Bot DM
-        # (e.g. "<Name> sent 500 tickets 🎟 to OL Finance"), verify forward_from == OrdinalLegacybot and credit!
+        # (e.g. "<Name> sent 500 tickets 🪙 to OL Finance"), verify forward_from == OrdinalLegacybot and credit!
         fwd_from = message.get("forward_from") or message.get("forward_origin", {}).get("sender_user", {})
         fwd_uname = (fwd_from.get("username") or "").strip().lstrip("@").lower()
         sender_uname = (from_user.get("username") or "").strip().lstrip("@").lower()
@@ -5455,9 +5455,9 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                 f"• <b>Auto-Clean Protection:</b> If a voter leaves <b>{VOTE_GROUP_HANDLE}</b> or blocks the bot, their vote is <b>automatically removed</b>!\n"
                 "• Minimum <b>25 valid votes</b> required to qualify.\n\n"
                 "🏆 <b>ONLY TOP 3 VOTED WIN REWARDS (No Invite Rewards):</b>\n"
-                "• 🥇 <b>Rank 1:</b> <b>15,000 🔮 Pearls + 1,500 🎟 Tickets</b>\n"
-                "• 🥈 <b>Rank 2:</b> <b>10,000 🔮 Pearls + 1,000 🎟 Tickets</b>\n"
-                "• 🥉 <b>Rank 3:</b> <b>5,000 🔮 Pearls + 500 🎟 Tickets</b>"
+                "• 🥇 <b>Rank 1:</b> <b>15,000 🪙 Chips + 1,500 🪙 Chips</b>\n"
+                "• 🥈 <b>Rank 2:</b> <b>10,000 🪙 Chips + 1,000 🪙 Chips</b>\n"
+                "• 🥉 <b>Rank 3:</b> <b>5,000 🪙 Chips + 500 🪙 Chips</b>"
             )
             await send_telegram_message(chat_id, rules_txt, {"inline_keyboard": [[{"text": "🗳️ My Vote & Invite Links", "callback_data": "showdown:home"}, {"text": "🏆 Standings", "callback_data": "showdown:lb"}]]})
         elif sub == "lb":
@@ -5851,14 +5851,14 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             cb_prefix = "bet_mines_start" if g_id == "mines" else "bet_hilo_start"
             rows = [
                 [
-                    {"text": "🔮 100 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:100"},
-                    {"text": "🔮 250 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:250"},
-                    {"text": "🔮 500 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:500"}
+                    {"text": "🪙 100 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:100"},
+                    {"text": "🪙 250 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:250"},
+                    {"text": "🪙 500 Pearls", "callback_data": f"{cb_prefix}:{user_id}:p:500"}
                 ],
                 [
-                    {"text": "🎟 50 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:50"},
-                    {"text": "🎟 100 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:100"},
-                    {"text": "🎟 250 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:250"}
+                    {"text": "🪙 50 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:50"},
+                    {"text": "🪙 100 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:100"},
+                    {"text": "🪙 250 Tickets", "callback_data": f"{cb_prefix}:{user_id}:t:250"}
                 ],
                 [
                     {"text": "📜 Rules & Payouts", "callback_data": f"bet_rules:{g_id}"},
@@ -5873,12 +5873,12 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         rows = []
         if g_id == "dice":
             rows.append([
-                {"text": "⬇️ Low (1-3) 100🔮", "callback_data": f"bet_repeat:{user_id}:dice:p:100:low"},
-                {"text": "⬆️ High (4-6) 100🔮", "callback_data": f"bet_repeat:{user_id}:dice:p:100:high"}
+                {"text": "⬇️ Low (1-3) 100🪙", "callback_data": f"bet_repeat:{user_id}:dice:p:100:low"},
+                {"text": "⬆️ High (4-6) 100🪙", "callback_data": f"bet_repeat:{user_id}:dice:p:100:high"}
             ])
             rows.append([
-                {"text": "1️⃣ Odd 100🔮", "callback_data": f"bet_repeat:{user_id}:dice:p:100:odd"},
-                {"text": "2️⃣ Even 100🔮", "callback_data": f"bet_repeat:{user_id}:dice:p:100:even"}
+                {"text": "1️⃣ Odd 100🪙", "callback_data": f"bet_repeat:{user_id}:dice:p:100:odd"},
+                {"text": "2️⃣ Even 100🪙", "callback_data": f"bet_repeat:{user_id}:dice:p:100:even"}
             ])
         elif g_id == "7up":
             rows.append([
@@ -5888,30 +5888,30 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
             ])
         elif g_id == "coinflip":
             rows.append([
-                {"text": "🪙 Heads 100🔮", "callback_data": f"bet_repeat:{user_id}:coinflip:p:100:heads"},
-                {"text": "🪙 Tails 100🔮", "callback_data": f"bet_repeat:{user_id}:coinflip:p:100:tails"}
+                {"text": "🪙 Heads 100🪙", "callback_data": f"bet_repeat:{user_id}:coinflip:p:100:heads"},
+                {"text": "🪙 Tails 100🪙", "callback_data": f"bet_repeat:{user_id}:coinflip:p:100:tails"}
             ])
         elif g_id == "rps":
             rows.append([
-                {"text": "✊ Rock 100🔮", "callback_data": f"bet_repeat:{user_id}:rps:p:100:rock"},
-                {"text": "✋ Paper 100🔮", "callback_data": f"bet_repeat:{user_id}:rps:p:100:paper"},
-                {"text": "✌️ Scissors 100🔮", "callback_data": f"bet_repeat:{user_id}:rps:p:100:scissors"}
+                {"text": "✊ Rock 100🪙", "callback_data": f"bet_repeat:{user_id}:rps:p:100:rock"},
+                {"text": "✋ Paper 100🪙", "callback_data": f"bet_repeat:{user_id}:rps:p:100:paper"},
+                {"text": "✌️ Scissors 100🪙", "callback_data": f"bet_repeat:{user_id}:rps:p:100:scissors"}
             ])
         elif g_id == "crash":
             rows.append([
-                {"text": "🚀 1.25x (100🔮)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.25"},
-                {"text": "🚀 1.50x (100🔮)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.5"},
-                {"text": "🚀 1.90x (100🔮)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.9"}
+                {"text": "🚀 1.25x (100🪙)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.25"},
+                {"text": "🚀 1.50x (100🪙)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.5"},
+                {"text": "🚀 1.90x (100🪙)", "callback_data": f"bet_repeat:{user_id}:crash:p:100:1.9"}
             ])
         rows.append([
-            {"text": "🔮 100", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:100:{default_choice}"},
-            {"text": "🔮 250", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:250:{default_choice}"},
-            {"text": "🔮 500", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:500:{default_choice}"}
+            {"text": "🪙 100", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:100:{default_choice}"},
+            {"text": "🪙 250", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:250:{default_choice}"},
+            {"text": "🪙 500", "callback_data": f"bet_repeat:{user_id}:{g_id}:p:500:{default_choice}"}
         ])
         rows.append([
-            {"text": "🎟 50", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:50:{default_choice}"},
-            {"text": "🎟 100", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:100:{default_choice}"},
-            {"text": "🎟 250", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:250:{default_choice}"}
+            {"text": "🪙 50", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:50:{default_choice}"},
+            {"text": "🪙 100", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:100:{default_choice}"},
+            {"text": "🪙 250", "callback_data": f"bet_repeat:{user_id}:{g_id}:t:250:{default_choice}"}
         ])
         rows.append([{"text": "📜 Rules & Payouts", "callback_data": f"bet_rules:{g_id}"}, {"text": "⬅️ All Games", "callback_data": "bet_menu:all"}])
         menu_txt = f"🎮 <b>{g_id.upper()} — QUICK PLAY</b>\nTap a stake below to play immediately:"
@@ -5997,15 +5997,15 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
         elif action == "cmd_wallet":
             from app.betting_engine import get_user_wallet_summary
             w = get_user_wallet_summary(user_id)
-            await send_telegram_message(chat_id, f"💰 <b>Vault</b>: {w['pearls_balance']} 🔮 Pearls | {w['tickets_balance']} 🎟 Tickets")
+            await send_telegram_message(chat_id, f"💰 <b>Vault</b>: {w['pearls_balance']} 🪙 Chips | {w['tickets_balance']} 🪙 Chips")
         elif action == "cmd_deposit_info":
-            await send_telegram_message(chat_id, f"📥 Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 500 your_note</code> or <code>/deposit tickets 250 your_note</code> (Min: 500 🔮 / 250 🎟)")
+            await send_telegram_message(chat_id, f"📥 Send 🪙 Chips or 🪙 Chips to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}), then run:\n<code>/deposit pearls 500 your_note</code> or <code>/deposit tickets 250 your_note</code> (Min: 500 🪙 / 250 🪙)")
         else:
             await send_telegram_message(
                 chat_id,
                 f"📖 <b>BET ARENA QUICK GUIDE</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"• 📥 <b>Deposit</b>: Send 🔮 Pearls or 🎟 Tickets to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}) and claim via <code>/deposit</code> or the Vault tab.\n"
+                f"• 📥 <b>Deposit</b>: Send 🪙 Chips or 🪙 Chips to <code>{settings.DEPOSIT_ACCOUNT_ID}</code> ({settings.DEPOSIT_ACCOUNT_USERNAME}) and claim via <code>/deposit</code> or the Vault tab.\n"
                 f"• ⚔️ <b>PvP</b>: Both stake X ➔ Winner wins <b>1.80x</b>!\n"
                 f"• 🤖 <b>vs Bot</b>: up to <b>1.85x–1.9x</b> (see /odds)\n"
                 f"• 🎲 <b>1d6 Dice</b>: Pick High (H), Low (L), Odd, or Even.\n"
@@ -6565,7 +6565,7 @@ async def handle_bot_callback_query(callback_query: Dict[str, Any]):
                     "A celestial golden chest has appeared in @Ordinal_Legacy!\n\n"
                     f"The first <b>{res['max_claims']} Lampbearers</b> to open it will unlock randomized divine blessings:\n"
                     "• 🌟 <b>Golden Jackpot (20%)</b>: +5 Diya Wicks & +25 Sparks!\n"
-                    "• 🔮 <b>Pearl Fortune (40%)</b>: +3 Diya Wicks & +15 Sparks!\n"
+                    "• 🪙 <b>Pearl Fortune (40%)</b>: +3 Diya Wicks & +15 Sparks!\n"
                     "• 🪙 <b>Silver Shagun (40%)</b>: +2 Diya Wicks & +10 Sparks!\n\n"
                     f"👉 <i>Tap below to unlock your lucky chest! ({res['remaining']}/{res['max_claims']} gifts remaining)</i>"
                 )
