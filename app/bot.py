@@ -2350,6 +2350,14 @@ async def handle_bot_message(message: Dict[str, Any]):
         return
 
     elif text.startswith(("/deposit", "/dep")):
+        await send_telegram_message(chat_id, "🎮 <b>Free-Play Mode is active!</b>\n\nDeposits are disabled—all 13 games and multiplayer PvP are free to play for fun. Use /earn anytime for free chips!")
+        return
+
+    elif text.startswith("/withdraw"):
+        await send_telegram_message(chat_id, "🎮 <b>Free-Play Mode is active!</b>\n\nWithdrawals are disabled—all games and multiplayer PvP are for fun.")
+        return
+
+    elif text.startswith("/_disabled_deposit"):
         parts = text.split(maxsplit=3)
         res_alias = {"p": "pearls", "pearl": "pearls", "pearls": "pearls", "t": "tickets", "ticket": "tickets", "tickets": "tickets"}
         if len(parts) >= 3:

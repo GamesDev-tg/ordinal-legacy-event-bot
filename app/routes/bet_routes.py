@@ -124,8 +124,7 @@ async def api_bet_deposit(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
-    uid = extract_telegram_id(authorization, x_telegram_id)
-    res = create_deposit_request(uid, req.resource_type, req.amount, req.tx_note or "")
+    raise HTTPException(status_code=400, detail="🎮 Free-Play Mode is active — deposits are disabled.")
 
     # Notify Admins in Telegram DM with 1-tap Approve/Reject inline buttons
     try:
@@ -162,7 +161,7 @@ def api_bet_withdraw(
     authorization: Optional[str] = Header(None),
     x_telegram_id: Optional[str] = Header(None)
 ):
-    extract_telegram_id(authorization, x_telegram_id)
+    raise HTTPException(status_code=400, detail="🎮 Free-Play Mode is active — withdrawals are disabled.")
     if is_withdrawals_paused():
         raise HTTPException(
             status_code=403,

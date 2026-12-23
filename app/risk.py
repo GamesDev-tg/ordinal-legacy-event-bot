@@ -115,6 +115,9 @@ def profit_units_for(game_type: str, override: Optional[float] = None) -> float:
 
 def table_state(conn, res: str, game_type: str, profit_units: Optional[float] = None) -> Dict[str, Any]:
     """Current max stake for a bet whose worst-case profit is `profit_units` x stake."""
+    if os.getenv("FREE_PLAY_MODE", "true").lower() == "true":
+        cap = float(settings.SUPPORTED_RESOURCES[res]["max_bot_bet"])
+        return {"limit": cap, "level": "normal", "reason": "free_play", "position": 100000.0, "net24": 0.0, "anchored": True}
     pu = profit_units_for(game_type, profit_units)
     pos = house_position(conn, res)
     level, factor, net = risk_level(conn, res, pos["position"])
