@@ -164,8 +164,8 @@ def menu_commands(role: str, theme: str = "arcade") -> List[Dict[str, str]]:
     user_core = [
         ("start", "Open the main menu"), ("bet", "Games menu: blackjack, roulette, dice and more"), ("blackjack", "Play Blackjack"),
         ("roulette", "Roulette with colour bets"), ("towers", "Towers: climb 1-6 floors"), ("mines", "Mines: reveal gems, cash out"),
-        ("hilo", "Hi-Lo card game"), ("wallet", "Your pearls, tickets and enchants"),
-        ("convert", "Convert to enchants (one-way)"), ("odds", "True odds of every game"),
+        ("hilo", "Hi-Lo card game"), ("wallet", "Your Chips balance"),
+        ("odds", "True odds of every game"),
         ("tip", "Tip another player"), ("betlb", "Top Bet Arena winners"), ("profile", "Your Bet Arena profile card"), ("earn", "Free pearls from ads"),
     ]
     festival = {
